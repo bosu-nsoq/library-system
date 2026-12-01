@@ -2727,7 +2727,7 @@
        <div class="modal-box" style="max-width: 420px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
              <div id="ios-save-title" style="font-weight: 700; font-size: 16px; color: var(--primary);">📱 บันทึกไฟล์ลงมือถือ</div>
-             <button type="button" class="cute-close-x" onclick="document.getElementById('iosSaveFallbackModal').style.display='none'">✕</button>
+             <button type="button" class="cute-close-x" onclick="closeIosSaveFallbackModal()">✕</button>
           </div>
           <div id="ios-save-body" style="font-size: 13px; color: var(--text-sub); line-height: 1.5;"></div>
        </div>
@@ -2865,9 +2865,11 @@
 
       const DEFAULT_SCHOOL_NAME = "โรงเรียนวัดหนองตะเฆ่";
       const DEFAULT_SCHOOL_LOGO = "https://i.postimg.cc/mDdv8xpQ/tra-rong-re-yn.png";
+      const DEFAULT_DIRECTOR_NAME = "นางสาวกันตนา จิตรบรรจง";
       let appSchoolConfig = {
         schoolName: (function() { try { return localStorage.getItem('library_school_name') || DEFAULT_SCHOOL_NAME; } catch (e) { return DEFAULT_SCHOOL_NAME; } })(),
-        schoolLogoUrl: (function() { try { return localStorage.getItem('library_school_logo') || DEFAULT_SCHOOL_LOGO; } catch (e) { return DEFAULT_SCHOOL_LOGO; } })()
+        schoolLogoUrl: (function() { try { return localStorage.getItem('library_school_logo') || DEFAULT_SCHOOL_LOGO; } catch (e) { return DEFAULT_SCHOOL_LOGO; } })(),
+        directorName: (function() { try { return localStorage.getItem('library_director_name') || DEFAULT_DIRECTOR_NAME; } catch (e) { return DEFAULT_DIRECTOR_NAME; } })()
       };
 
       function getSchoolName() {
@@ -2878,18 +2880,26 @@
         return (appSchoolConfig && appSchoolConfig.schoolLogoUrl) ? appSchoolConfig.schoolLogoUrl : DEFAULT_SCHOOL_LOGO;
       }
 
+      function getDirectorName() {
+        const raw = (appSchoolConfig && appSchoolConfig.directorName) ? appSchoolConfig.directorName : DEFAULT_DIRECTOR_NAME;
+        return String(raw || '').replace(/^\(+|\)+$/g, '').trim() || DEFAULT_DIRECTOR_NAME;
+      }
+
       function applySchoolConfig(cfg) {
         if (cfg && typeof cfg === 'object') {
           const nextName = String(cfg.schoolName || '').trim() || DEFAULT_SCHOOL_NAME;
           const nextLogo = String(cfg.schoolLogoUrl || '').trim() || DEFAULT_SCHOOL_LOGO;
+          const nextDirector = String(cfg.directorName || '').replace(/^\(+|\)+$/g, '').trim() || DEFAULT_DIRECTOR_NAME;
           if (appSchoolConfig.schoolLogoUrl !== nextLogo && typeof cachedReportAssets !== 'undefined') {
             cachedReportAssets.logo = '';
           }
           appSchoolConfig.schoolName = nextName;
           appSchoolConfig.schoolLogoUrl = nextLogo;
+          appSchoolConfig.directorName = nextDirector;
           try {
             localStorage.setItem('library_school_name', nextName);
             localStorage.setItem('library_school_logo', nextLogo);
+            localStorage.setItem('library_director_name', nextDirector);
           } catch (e) {}
         }
 
@@ -2976,6 +2986,76 @@
 
         }).getFullLibraryData();
 
+      }
+
+      // ✅ ระบบป้องกันป๊อปอัพแสดงซ้อนกัน (Single Active Popup Guard)
+      let _dialogSuspendedIds = [];
+      let _loginHiddenForLoader = false;
+
+      function _isOverlayVisible(el) {
+        if (!el) return false;
+        if (el.style.display === 'none') return false;
+        return window.getComputedStyle(el).display !== 'none';
+      }
+
+      function _hideOtherOverlaysExcept(keepIds) {
+        const keepSet = new Set(Array.isArray(keepIds) ? keepIds : [keepIds].filter(Boolean));
+        document.querySelectorAll('.modal-overlay').forEach(m => {
+          if (!keepSet.has(m.id) && _isOverlayVisible(m)) {
+            m.style.display = 'none';
+          }
+        });
+        const loginOverlay = document.getElementById('login-overlay');
+        if (!keepSet.has('login-overlay') && _isOverlayVisible(loginOverlay)) {
+          loginOverlay.style.display = 'none';
+        }
+      }
+
+      function _suspendOverlaysForDialog(dialogId) {
+        document.querySelectorAll('.modal-overlay').forEach(m => {
+          if (m.id === 'cuteDialogModal' || m.id === 'msgModal' || m.id === dialogId) return;
+          if (_isOverlayVisible(m)) {
+            if (m.id && !_dialogSuspendedIds.includes(m.id)) {
+              _dialogSuspendedIds.push(m.id);
+            }
+            m.style.display = 'none';
+          }
+        });
+        const loginOverlay = document.getElementById('login-overlay');
+        if (dialogId !== 'login-overlay' && _isOverlayVisible(loginOverlay)) {
+          if (!_dialogSuspendedIds.includes('login-overlay')) {
+            _dialogSuspendedIds.push('login-overlay');
+          }
+          loginOverlay.style.display = 'none';
+        }
+        if (dialogId === 'cuteDialogModal') {
+          const msgM = document.getElementById('msgModal');
+          if (msgM && _isOverlayVisible(msgM)) msgM.style.display = 'none';
+        } else if (dialogId === 'msgModal') {
+          const cuteM = document.getElementById('cuteDialogModal');
+          if (cuteM && _isOverlayVisible(cuteM)) cuteM.style.display = 'none';
+        }
+      }
+
+      function _resumeSuspendedOverlays() {
+        if (_dialogSuspendedIds.length === 0) return;
+        const toRestore = _dialogSuspendedIds.pop();
+        _dialogSuspendedIds.length = 0;
+        if (!toRestore) return;
+        if (toRestore === 'login-overlay') {
+          const mainApp = document.getElementById('main-app');
+          if (mainApp && mainApp.style.display === 'block') return;
+        }
+        const el = document.getElementById(toRestore);
+        if (el) {
+          _hideOtherOverlaysExcept(toRestore);
+          el.style.display = 'flex';
+        }
+        if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
+      }
+
+      function _clearSuspendedOverlays() {
+        _dialogSuspendedIds.length = 0;
       }
 
       // ✅ ระบบล็อกการเลื่อนพื้นหลังอัตโนมัติเมื่อเปิดป๊อปอัปฟังก์ชันใดๆ (Background Scroll Lock)
@@ -3098,6 +3178,7 @@
       function openMemberLoginModal() {
         const overlay = document.getElementById('login-overlay');
         const pin = document.getElementById('login-pin');
+        _hideOtherOverlaysExcept('login-overlay');
         if (overlay) overlay.style.display = 'flex';
         if (pin) {
           pin.value = '';
@@ -3137,6 +3218,7 @@
 
       function openGuestUsageModal() {
         renderGuestHomeData(cachedGuestSummary);
+        _hideOtherOverlaysExcept('guestUsageModal');
         const m = document.getElementById('guestUsageModal');
         if (m) m.style.display = 'flex';
       }
@@ -3148,6 +3230,7 @@
 
       function openGuestReadersModal() {
         renderGuestHomeData(cachedGuestSummary);
+        _hideOtherOverlaysExcept('guestReadersModal');
         const m = document.getElementById('guestReadersModal');
         if (m) m.style.display = 'flex';
       }
@@ -3306,13 +3389,13 @@
       }
 
       function openPrintModal() {
-        document.getElementById('statsModal').style.display = 'none';
+        _hideOtherOverlaysExcept('printModal');
         document.getElementById('printModal').style.display = 'flex';
         initPrintDate();
       }
 
       function openExcelModal() {
-        document.getElementById('statsModal').style.display = 'none';
+        _hideOtherOverlaysExcept('excelModal');
         document.getElementById('excelModal').style.display = 'flex';
         initExcelDate();
       }
@@ -3460,6 +3543,7 @@
         pendingStatsPdfInfo = { data: data, filenameSuffix: filenameSuffix, rangeText: rangeText };
         const subEl = document.getElementById('stats-pdf-sub');
         if (subEl) subEl.innerText = 'ช่วงเวลา: ' + rangeText + ' (' + data.length + ' รายการ)';
+        _hideOtherOverlaysExcept('statsPdfDestModal');
         const m = document.getElementById('statsPdfDestModal');
         if (m) m.style.display = 'flex';
       }
@@ -4262,13 +4346,16 @@
 
         cancelBtn.onclick = function() {
           modal.style.display = 'none';
+          _resumeSuspendedOverlays();
           if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
         };
         okBtn.onclick = function() {
           modal.style.display = 'none';
+          _clearSuspendedOverlays();
           if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
           goToAddBookWithId(cleanBid, queueIdx);
         };
+        _suspendOverlaysForDialog('cuteDialogModal');
         modal.style.display = 'flex';
         if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
       }
@@ -4683,6 +4770,7 @@
                   '</div>';
         });
         document.getElementById('confirm-borrow-list').innerHTML = html;
+        _hideOtherOverlaysExcept('confirmBorrowModal');
         document.getElementById('confirmBorrowModal').style.display = 'flex';
       }
 
@@ -5159,11 +5247,13 @@
 
         google.script.run.withFailureHandler(() => {
           hideLoadingPopup();
+          _hideOtherOverlaysExcept('historyModal');
           if (histModal) histModal.style.display = 'flex';
         }).withSuccessHandler(data => {
           hideLoadingPopup(); 
           if (!data || data.length === 0) {
             document.getElementById('hist-content').innerHTML = "<div style='text-align: center; color: var(--text-sub); padding: 35px;'>❌ ยังไม่มีประวัติการทำรายการ</div>";
+            _hideOtherOverlaysExcept('historyModal');
             if (histModal) histModal.style.display = 'flex';
             return;
           }
@@ -5229,6 +5319,7 @@
             `;
           }); 
           document.getElementById('hist-content').innerHTML = html; 
+          _hideOtherOverlaysExcept('historyModal');
           if (histModal) histModal.style.display = 'flex';
         }).getRecentLogs(); 
       }
@@ -5293,6 +5384,7 @@
           cachedBorrowedBooks = localList;
 
           renderBorrowedBooks(localList);
+          _hideOtherOverlaysExcept('borrowedBooksModal');
           if (borrowedModal) borrowedModal.style.display = 'flex';
 
         } else {
@@ -5304,14 +5396,20 @@
         // 2. ดึงข้อมูลแบบสมบูรณ์จาก Apps Script
         google.script.run.withFailureHandler(() => {
           hideLoadingPopup();
-          if (borrowedModal && borrowedModal.style.display === 'none') borrowedModal.style.display = 'flex';
+          if (borrowedModal && localList.length === 0) {
+            _hideOtherOverlaysExcept('borrowedBooksModal');
+            borrowedModal.style.display = 'flex';
+          }
         }).withSuccessHandler(data => {
           hideLoadingPopup();
 
           cachedBorrowedBooks = data || [];
 
           renderBorrowedBooks(cachedBorrowedBooks);
-          if (borrowedModal && localList.length === 0) borrowedModal.style.display = 'flex';
+          if (borrowedModal && localList.length === 0) {
+            _hideOtherOverlaysExcept('borrowedBooksModal');
+            borrowedModal.style.display = 'flex';
+          }
 
         }).getCurrentlyBorrowedBooks();
 
@@ -5453,6 +5551,7 @@
             }
 
             renderBorrowedBooks(cachedBorrowedBooks);
+            _hideOtherOverlaysExcept('borrowedBooksModal');
             if (borrowedModal) borrowedModal.style.display = 'flex';
 
             showModal(res.msg || "success:✅ คืนหนังสือสำเร็จเรียบร้อย", "คืนสำเร็จ");
@@ -5470,6 +5569,7 @@
             }).getCurrentlyBorrowedBooks();
 
             syncLibraryData();
+            _hideOtherOverlaysExcept('borrowedBooksModal');
             if (borrowedModal) borrowedModal.style.display = 'flex';
 
             showModal(msg);
@@ -5478,7 +5578,8 @@
 
         }).withFailureHandler(err => {
 
-          document.getElementById('tx-loader').style.display = 'none';
+          hideLoadingPopup();
+          _hideOtherOverlaysExcept('borrowedBooksModal');
           if (borrowedModal) borrowedModal.style.display = 'flex';
 
           cuteAlert("เกิดข้อผิดพลาดในการบันทึกการคืน: " + err, "เกิดข้อผิดพลาด", "❌");
@@ -5582,6 +5683,7 @@
 
          google.script.run.withFailureHandler(() => {
             hideLoadingPopup();
+            _hideOtherOverlaysExcept('statsModal');
             if (statsModal) statsModal.style.display = 'flex';
          }).withSuccessHandler(data => {
             hideLoadingPopup(); 
@@ -5625,6 +5727,7 @@
             }); 
 
             document.getElementById('st-top-books').innerHTML = htmlB || "<div style='text-align:center; color:var(--text-sub);'>ไม่มีข้อมูล</div>"; 
+            _hideOtherOverlaysExcept('statsModal');
             if (statsModal) statsModal.style.display = 'flex';
 
          }).getAdvancedStats(range);
@@ -5636,10 +5739,15 @@
       function showLoadingPopup(msg) {
         // ปิดป๊อปอัพที่เปิดค้างอยู่ทั้งหมดเมื่อหน้าโหลดแสดงผล เพื่อไม่ให้เกิดหน้าต่างซ้อนทับ
         document.querySelectorAll('.modal-overlay').forEach(m => {
-          if (m.id !== 'cameraModal' && m.style.display && m.style.display !== 'none') {
+          if (m.id !== 'cameraModal' && _isOverlayVisible(m)) {
             m.style.display = 'none';
           }
         });
+        const loginOverlay = document.getElementById('login-overlay');
+        if (_isOverlayVisible(loginOverlay)) {
+          _loginHiddenForLoader = true;
+          loginOverlay.style.display = 'none';
+        }
         if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
         const loader = document.getElementById('tx-loader');
         const txt = document.getElementById('tx-loader-text');
@@ -5649,6 +5757,14 @@
       function hideLoadingPopup() {
         const loader = document.getElementById('tx-loader');
         if (loader) loader.style.display = 'none';
+        if (_loginHiddenForLoader) {
+          _loginHiddenForLoader = false;
+          const mainApp = document.getElementById('main-app');
+          const loginOverlay = document.getElementById('login-overlay');
+          if (loginOverlay && (!mainApp || mainApp.style.display !== 'block')) {
+            loginOverlay.style.display = 'flex';
+          }
+        }
         if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
       }
 
@@ -5676,6 +5792,7 @@
             else wrap.style.background = 'linear-gradient(135deg, #FFF3BF, #FFE066)';
           }
 
+          _suspendOverlaysForDialog('msgModal');
           m.style.display = 'flex';
           if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
       }
@@ -5718,9 +5835,11 @@
           okBtn.innerText = 'ตกลง ✨';
           okBtn.onclick = function() {
             modal.style.display = 'none';
+            _resumeSuspendedOverlays();
             if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
             resolve();
           };
+          _suspendOverlaysForDialog('cuteDialogModal');
           modal.style.display = 'flex';
           if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
         });
@@ -5749,14 +5868,17 @@
 
           cancelBtn.onclick = function() {
             modal.style.display = 'none';
+            _resumeSuspendedOverlays();
             if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
             resolve(false);
           };
           okBtn.onclick = function() {
             modal.style.display = 'none';
+            _resumeSuspendedOverlays();
             if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
             resolve(true);
           };
+          _suspendOverlaysForDialog('cuteDialogModal');
           modal.style.display = 'flex';
           if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
         });
@@ -5797,6 +5919,7 @@
 
         cancelBtn.onclick = function() {
           modal.style.display = 'none';
+          _resumeSuspendedOverlays();
           if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
         };
 
@@ -5825,6 +5948,7 @@
             result[f.key || ('field' + i)] = val;
           }
           modal.style.display = 'none';
+          _resumeSuspendedOverlays();
           if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
           if (typeof cfg.onSubmit === 'function') cfg.onSubmit(result);
         };
@@ -5844,6 +5968,7 @@
           }
         });
 
+        _suspendOverlaysForDialog('cuteDialogModal');
         modal.style.display = 'flex';
         if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
         setTimeout(() => {
@@ -5871,6 +5996,7 @@
         if (hasCachedCards) {
           populateGradeOptions(cachedCardStudents);
           filterStudentCards();
+          _hideOtherOverlaysExcept('cardModal');
           if (modal) modal.style.display = 'flex';
         } else {
           if (modal) modal.style.display = 'none';
@@ -5898,7 +6024,10 @@
                 listContainer.innerHTML = "<div style='text-align: center; color: var(--text-sub); padding: 30px;'>❌ ไม่พบรายชื่อในระบบ</div>";
               }
             }
-            if (!hasCachedCards && modal) modal.style.display = 'flex';
+            if (!hasCachedCards && modal) {
+              _hideOtherOverlaysExcept('cardModal');
+              modal.style.display = 'flex';
+            }
           })
           .withFailureHandler(function(err) {
             hideLoadingPopup();
@@ -5909,7 +6038,10 @@
                 listContainer.innerHTML = "<div style='text-align: center; color: #E63946; padding: 30px;'>❌ เกิดข้อผิดพลาดในการโหลดข้อมูลนักเรียน</div>";
               }
             }
-            if (!hasCachedCards && modal) modal.style.display = 'flex';
+            if (!hasCachedCards && modal) {
+              _hideOtherOverlaysExcept('cardModal');
+              modal.style.display = 'flex';
+            }
           })
           .getAllStudentsForCards();
       }
@@ -6427,6 +6559,7 @@
           }
           cachedBookLabels = arr;
           filterBookLabels();
+          _hideOtherOverlaysExcept('bookBarcodeModal');
           if (modal) modal.style.display = 'flex';
         } else {
           if (modal) modal.style.display = 'none';
@@ -6456,7 +6589,10 @@
                 listContainer.innerHTML = "<div style='text-align: center; color: var(--text-sub); padding: 30px;'>❌ ไม่พบรายการหนังสือในระบบ</div>";
               }
             }
-            if (!hasLocalBooks && modal) modal.style.display = 'flex';
+            if (!hasLocalBooks && modal) {
+              _hideOtherOverlaysExcept('bookBarcodeModal');
+              modal.style.display = 'flex';
+            }
           })
           .withFailureHandler(function(err) {
             hideLoadingPopup();
@@ -6467,20 +6603,33 @@
                 listContainer.innerHTML = "<div style='text-align: center; color: #E63946; padding: 30px;'>❌ เกิดข้อผิดพลาดในการโหลดรายการหนังสือ</div>";
               }
             }
-            if (!hasLocalBooks && modal) modal.style.display = 'flex';
+            if (!hasLocalBooks && modal) {
+              _hideOtherOverlaysExcept('bookBarcodeModal');
+              modal.style.display = 'flex';
+            }
           })
           .getAllBooksForLabels();
       }
 
+      let _bookFilterOpenedFromBarcode = false;
       function openBookFilterChoiceModal() {
+        const bm = document.getElementById('bookBarcodeModal');
+        _bookFilterOpenedFromBarcode = _isOverlayVisible(bm);
         backToBookFilterMainView();
+        _hideOtherOverlaysExcept('bookFilterChoiceModal');
         const m = document.getElementById('bookFilterChoiceModal');
         if (m) m.style.display = 'flex';
       }
 
-      function closeBookFilterChoiceModal() {
+      function closeBookFilterChoiceModal(skipRestore) {
         const m = document.getElementById('bookFilterChoiceModal');
         if (m) m.style.display = 'none';
+        if (!skipRestore && _bookFilterOpenedFromBarcode) {
+          _bookFilterOpenedFromBarcode = false;
+          _hideOtherOverlaysExcept('bookBarcodeModal');
+          const bm = document.getElementById('bookBarcodeModal');
+          if (bm) bm.style.display = 'flex';
+        }
       }
 
       function backToBookFilterMainView() {
@@ -6649,13 +6798,22 @@
         if (catBtn) catBtn.style.background = '#D8F3DC';
 
         toggleBookDetailEditMode(false);
+        const bm = document.getElementById('bookBarcodeModal');
+        window._bookDetailReturnBarcode = _isOverlayVisible(bm);
+        _hideOtherOverlaysExcept('bookDetailModal');
         const m = document.getElementById('bookDetailModal');
         if (m) m.style.display = 'flex';
       }
 
-      function closeBookDetailModal() {
+      function closeBookDetailModal(skipRestore) {
         const m = document.getElementById('bookDetailModal');
         if (m) m.style.display = 'none';
+        if (!skipRestore && window._bookDetailReturnBarcode) {
+          window._bookDetailReturnBarcode = false;
+          _hideOtherOverlaysExcept('bookBarcodeModal');
+          const bm = document.getElementById('bookBarcodeModal');
+          if (bm) bm.style.display = 'flex';
+        }
       }
 
       function toggleBookDetailEditMode(forceState) {
@@ -6715,12 +6873,20 @@
           return;
         }
 
-        closeBookDetailModal();
+        closeBookDetailModal(true);
         showLoadingPopup('กำลังบันทึก...');
 
         google.script.run
           .withSuccessHandler(function(res) {
             hideLoadingPopup();
+            const restoreBarcodeAfterAlert = function() {
+              if (window._bookDetailReturnBarcode) {
+                window._bookDetailReturnBarcode = false;
+                _hideOtherOverlaysExcept('bookBarcodeModal');
+                const bm = document.getElementById('bookBarcodeModal');
+                if (bm) bm.style.display = 'flex';
+              }
+            };
             if (res && res.status === 'success') {
               const updated = res.book || { id: bookId, name: newName, author: newAuthor || '-', category: newCategory, totalQty: newQty };
               if (!localDB.books) localDB.books = {};
@@ -6744,14 +6910,21 @@
               }
               _populateBookCategoryDropdowns();
               filterBookLabels();
-              cuteAlert('', 'บันทึกสำเร็จ', '✅');
+              cuteAlert('', 'บันทึกสำเร็จ', '✅').then(restoreBarcodeAfterAlert);
             } else {
-              cuteAlert((res && res.msg) ? res.msg : 'ไม่สามารถแก้ไขข้อมูลหนังสือได้ครับ', 'เกิดข้อผิดพลาด', '❌');
+              cuteAlert((res && res.msg) ? res.msg : 'ไม่สามารถแก้ไขข้อมูลหนังสือได้ครับ', 'เกิดข้อผิดพลาด', '❌').then(restoreBarcodeAfterAlert);
             }
           })
           .withFailureHandler(function(err) {
             hideLoadingPopup();
-            cuteAlert('เกิดข้อผิดพลาด: ' + err, 'เกิดข้อผิดพลาด', '❌');
+            cuteAlert('เกิดข้อผิดพลาด: ' + err, 'เกิดข้อผิดพลาด', '❌').then(function() {
+              if (window._bookDetailReturnBarcode) {
+                window._bookDetailReturnBarcode = false;
+                _hideOtherOverlaysExcept('bookBarcodeModal');
+                const bm = document.getElementById('bookBarcodeModal');
+                if (bm) bm.style.display = 'flex';
+              }
+            });
           })
           .updateBookInfo(bookId, newName, newAuthor || '-', newCategory, newQty);
       }
@@ -7098,6 +7271,7 @@
           if (nameInput) nameInput.value = '';
           const msg = document.getElementById('add-staff-msg');
           if (msg) msg.style.display = 'none';
+          _hideOtherOverlaysExcept('addStaffModal');
           modal.style.display = 'flex';
           setTimeout(() => {
             if (pinInput) pinInput.focus();
@@ -7198,6 +7372,7 @@
         showLoadingPopup();
 
         loadBackupInfo(function() {
+          _hideOtherOverlaysExcept('backupModal');
           if (modal) modal.style.display = 'flex';
         });
       }
@@ -7209,7 +7384,10 @@
             cachedBackupInfo = info;
             renderBackupInfo(info);
             const modal = document.getElementById('backupModal');
-            if (modal && modal.style.display === 'none' && !onDone) modal.style.display = 'flex';
+            if (modal && modal.style.display === 'none' && !onDone) {
+              _hideOtherOverlaysExcept('backupModal');
+              modal.style.display = 'flex';
+            }
             if (onDone) onDone(info);
           })
           .withFailureHandler(function(err) {
@@ -7220,7 +7398,10 @@
               filesContainer.innerHTML = "<div style='text-align: center; color: #E63946; padding: 30px;'>❌ ไม่สามารถโหลดข้อมูลสำรองได้: " + err + "</div>";
             }
             const modal = document.getElementById('backupModal');
-            if (modal && modal.style.display === 'none' && !onDone) modal.style.display = 'flex';
+            if (modal && modal.style.display === 'none' && !onDone) {
+              _hideOtherOverlaysExcept('backupModal');
+              modal.style.display = 'flex';
+            }
             if (onDone) onDone(null);
           })
           .getLibraryBackupInfo();
@@ -7312,9 +7493,10 @@
                 msgDiv.style.color = "#1B4332";
                 msgDiv.innerHTML = "✅ " + res.msg;
               }
-              loadBackupInfo(function() { if (modal) modal.style.display = 'flex'; });
+              loadBackupInfo(function() { _hideOtherOverlaysExcept('backupModal'); if (modal) modal.style.display = 'flex'; });
             } else {
               hideLoadingPopup();
+              _hideOtherOverlaysExcept('backupModal');
               if (modal) modal.style.display = 'flex';
               if (msgDiv) {
                 msgDiv.style.display = "block";
@@ -7326,6 +7508,7 @@
           })
           .withFailureHandler(function(err) {
             hideLoadingPopup();
+            _hideOtherOverlaysExcept('backupModal');
             if (modal) modal.style.display = 'flex';
             if (msgDiv) {
               msgDiv.style.display = "block";
@@ -7364,9 +7547,10 @@
                 msgDiv.style.color = "#1B4332";
                 msgDiv.innerHTML = `✅ ${res.msg} <br><small><a href="${res.fileUrl}" target="_blank" style="color: #2D6A4F; font-weight: 700;">เปิดไฟล์สำรองล่าสุดที่สร้างขึ้น</a></small>`;
               }
-              loadBackupInfo(function() { if (modal) modal.style.display = 'flex'; });
+              loadBackupInfo(function() { _hideOtherOverlaysExcept('backupModal'); if (modal) modal.style.display = 'flex'; });
             } else {
               hideLoadingPopup();
+              _hideOtherOverlaysExcept('backupModal');
               if (modal) modal.style.display = 'flex';
               if (msgDiv) {
                 msgDiv.style.display = "block";
@@ -7378,6 +7562,7 @@
           })
           .withFailureHandler(function(err) {
             hideLoadingPopup();
+            _hideOtherOverlaysExcept('backupModal');
             if (modal) modal.style.display = 'flex';
             console.error("Manual backup error:", err);
             if (btn) {
@@ -7403,9 +7588,10 @@
       function closeModal() { 
 
           document.getElementById('msgModal').style.display = 'none'; 
+          _resumeSuspendedOverlays();
           if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
 
-          const shouldSkip = suppressNextSidFocus || _isMobileOrTouchDevice();
+          const shouldSkip = suppressNextSidFocus || _isMobileOrTouchDevice() || document.body.classList.contains('modal-open');
           suppressNextSidFocus = false;
 
           if (!shouldSkip && document.getElementById('tab1').classList.contains('active')) {
@@ -7456,6 +7642,7 @@
 
       function startCamera(id, m) { 
 
+         _hideOtherOverlaysExcept('cameraModal');
          document.getElementById('cameraModal').style.display = 'flex'; 
 
          currentScanId = id;
@@ -7633,6 +7820,7 @@
         }
         initActivityReportDate();
         preloadOfficialReportAssets();
+        _hideOtherOverlaysExcept('activityReportModal');
         const m = document.getElementById('activityReportModal');
         if (m) m.style.display = 'flex';
       }
@@ -7649,6 +7837,7 @@
 
       function backToActivityEdit() {
         closeActivityPreviewModal();
+        _hideOtherOverlaysExcept('activityReportModal');
         const m = document.getElementById('activityReportModal');
         if (m) m.style.display = 'flex';
       }
@@ -7974,7 +8163,7 @@
                   <div class="sig-line-box sig-line-director">
                     <span>ลงชื่อ ............................................................</span>
                   </div>
-                  <div class="sig-name">(นางสาวกันตนา จิตรบรรจง)</div>
+                  <div class="sig-name">(${_escReportHtml(getDirectorName())})</div>
                   <div class="sig-position">ผู้อำนวยการ${_escReportHtml(schoolName)}</div>
                 </div>
               </div>
@@ -7984,6 +8173,7 @@
 
         document.getElementById('activityReportSheetMount').innerHTML = sheetHtml;
         closeActivityReportModal();
+        _hideOtherOverlaysExcept('activityPreviewModal');
         const prevModal = document.getElementById('activityPreviewModal');
         if (prevModal) prevModal.style.display = 'flex';
         if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
@@ -8071,27 +8261,66 @@
       let cachedActivityArchive = [];
       let cachedArchiveFolderUrl = '';
 
+      let _saveOptionReturnModalId = '';
+
       function openSaveFormatModal() {
         activeExportMode = 'activity';
-        _openSaveFormatModalUi();
+        _openSaveFormatModalUi(false);
       }
 
       function openCertSaveFormatModal() {
         activeExportMode = 'certificate';
-        _openSaveFormatModalUi();
+        _openSaveFormatModalUi(false);
       }
 
-      function _openSaveFormatModalUi() {
+      function _openSaveFormatModalUi(isBack) {
+        if (!isBack) {
+          _saveOptionReturnModalId = '';
+          const returnCandidates = ['activityPreviewModal', 'certPreviewModal', 'contestCertModal'];
+          for (let i = 0; i < returnCandidates.length; i++) {
+            const el = document.getElementById(returnCandidates[i]);
+            if (_isOverlayVisible(el)) {
+              _saveOptionReturnModalId = returnCandidates[i];
+              break;
+            }
+          }
+        }
         document.getElementById('save-opt-icon').innerText = activeExportMode === 'certificate' ? '🏆' : '💾';
         document.getElementById('save-opt-title').innerText = 'เลือกรูปแบบไฟล์';
         document.getElementById('save-opt-sub').innerText = 'ต้องการบันทึกเป็นรูปภาพ หรือเอกสาร PDF ครับ?';
         document.getElementById('save-step-format').style.display = 'flex';
         document.getElementById('save-step-dest').style.display = 'none';
+        _hideOtherOverlaysExcept('saveOptionModal');
         document.getElementById('saveOptionModal').style.display = 'flex';
       }
 
-      function closeSaveOptionModal() {
+      function _restoreSaveOptionReturnModal() {
+        const retId = _saveOptionReturnModalId;
+        _saveOptionReturnModalId = '';
+        if (!retId) return;
+        const el = document.getElementById(retId);
+        if (el) {
+          _hideOtherOverlaysExcept(retId);
+          el.style.display = 'flex';
+          if (retId === 'activityPreviewModal' && typeof scaleActivityReportPreview === 'function') {
+            setTimeout(scaleActivityReportPreview, 30);
+          } else if (retId === 'certPreviewModal' && typeof scaleCertPreview === 'function') {
+            setTimeout(scaleCertPreview, 30);
+          }
+        }
+      }
+
+      function closeSaveOptionModal(skipRestore) {
         document.getElementById('saveOptionModal').style.display = 'none';
+        if (!skipRestore) {
+          _restoreSaveOptionReturnModal();
+        }
+      }
+
+      function closeIosSaveFallbackModal() {
+        const m = document.getElementById('iosSaveFallbackModal');
+        if (m) m.style.display = 'none';
+        _restoreSaveOptionReturnModal();
       }
 
       function chooseSaveFormat(format) {
@@ -8105,7 +8334,7 @@
       }
 
       function backToSaveFormatStep() {
-        _openSaveFormatModalUi();
+        _openSaveFormatModalUi(true);
       }
 
       // 📸 แปลง A4 Sheet (element หรือ ID) เป็น Canvas ความละเอียดสูง (ไม่เพี้ยนบนมือถือ iOS/Android)
@@ -8168,11 +8397,9 @@
       }
 
       async function executeReportExport(dest) {
-        closeSaveOptionModal();
+        closeSaveOptionModal(true);
+        showLoadingPopup('กำลังโหลด...');
         const loader = document.getElementById('tx-loader');
-        const loaderTxt = document.getElementById('tx-loader-text');
-        if (loaderTxt) loaderTxt.innerText = 'กำลังโหลด...';
-        if (loader) loader.style.display = 'flex';
 
         const isCert = (activeExportMode === 'certificate');
         const widthPx = isCert ? 1122 : 794;
@@ -8191,8 +8418,8 @@
 
           if (selectedSaveFormat === 'image') {
             if (isCert && sheets.length > 1 && dest === 'drive') {
-              if (loader) loader.style.display = 'none';
-              cuteAlert('เกียรติบัตรหลายใบแนะนำให้เลือกบันทึกเป็น "เอกสาร PDF" เพื่อให้รวมทุกหน้าในไฟล์เดียวครับ', 'แนะนำรูปแบบ PDF', '📄');
+              hideLoadingPopup();
+              cuteAlert('เกียรติบัตรหลายใบแนะนำให้เลือกบันทึกเป็น "เอกสาร PDF" เพื่อให้รวมทุกหน้าในไฟล์เดียวครับ', 'แนะนำรูปแบบ PDF', '📄').then(_restoreSaveOptionReturnModal);
               return;
             }
             for (let sIdx = 0; sIdx < sheets.length; sIdx++) {
@@ -8203,8 +8430,8 @@
               const fileName = meta.fileBaseName + suffix + '.png';
 
               if (dest === 'device') {
-                if (sIdx === sheets.length - 1 && loader) loader.style.display = 'none';
-                await _saveBlobToDevice(pngBlob, pngDataUrl, fileName, 'image/png', isIOS);
+                if (sIdx === sheets.length - 1) hideLoadingPopup();
+                await _saveBlobToDevice(pngBlob, pngDataUrl, fileName, 'image/png', isIOS, sIdx === sheets.length - 1);
               } else {
                 await _uploadReportFileToDrive('image', pngDataUrl, meta, loader);
               }
@@ -8231,21 +8458,21 @@
             if (dest === 'device') {
               const pdfBlob = pdf.output('blob');
               const pdfDataUri = pdf.output('datauristring');
-              if (loader) loader.style.display = 'none';
-              await _saveBlobToDevice(pdfBlob, pdfDataUri, fileName, 'application/pdf', isIOS);
+              hideLoadingPopup();
+              await _saveBlobToDevice(pdfBlob, pdfDataUri, fileName, 'application/pdf', isIOS, true);
             } else {
               const pdfBase64 = pdf.output('datauristring');
               await _uploadReportFileToDrive('pdf', pdfBase64, meta, loader);
             }
           }
         } catch (err) {
-          if (loader) loader.style.display = 'none';
-          cuteAlert('เกิดข้อผิดพลาดในการสร้างไฟล์: ' + (err.message || err), 'บันทึกไฟล์ไม่สำเร็จ', '❌');
+          hideLoadingPopup();
+          cuteAlert('เกิดข้อผิดพลาดในการสร้างไฟล์: ' + (err.message || err), 'บันทึกไฟล์ไม่สำเร็จ', '❌').then(_restoreSaveOptionReturnModal);
         }
       }
 
       // 📱 บันทึกไฟล์ลงเครื่องรองรับทั้ง iOS (Share Sheet + Image Fallback) และ Android/PC (Item 6)
-      async function _saveBlobToDevice(blob, dataUrl, fileName, mimeType, isIOS) {
+      async function _saveBlobToDevice(blob, dataUrl, fileName, mimeType, isIOS, shouldNotifyAndRestore = true) {
         const file = new File([blob], fileName, { type: mimeType });
 
         // 1. บนมือถือ iOS / Android: ลองใช้ Native Share Sheet (บันทึกรูปลง Photos หรือบันทึกลงแอป "ไฟล์" ได้ทันที!)
@@ -8255,10 +8482,15 @@
               files: [file],
               title: fileName
             });
-            cuteAlert('', 'บันทึกสำเร็จ', '✅');
+            if (shouldNotifyAndRestore) {
+              cuteAlert('', 'บันทึกสำเร็จ', '✅').then(_restoreSaveOptionReturnModal);
+            }
             return;
           } catch (shareErr) {
-            if (shareErr && shareErr.name === 'AbortError') return;
+            if (shareErr && shareErr.name === 'AbortError') {
+              if (shouldNotifyAndRestore) _restoreSaveOptionReturnModal();
+              return;
+            }
           }
         }
 
@@ -8283,6 +8515,7 @@
               <a href="${blobUrl}" target="_blank" download="${_escReportHtml(fileName)}" class="action-btn" style="display: inline-flex; align-items:center; justify-content:center; width:100%; box-sizing:border-box; margin:0; text-decoration:none; border-radius: 14px; background: linear-gradient(135deg, #F59E0B, #D97706);">📄 เปิด / ดาวน์โหลด PDF</a>
             `;
           }
+          _hideOtherOverlaysExcept('iosSaveFallbackModal');
           fallbackModal.style.display = 'flex';
           return;
         }
@@ -8296,7 +8529,9 @@
         a.click();
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 4000);
-        cuteAlert('', 'บันทึกสำเร็จ', '✅');
+        if (shouldNotifyAndRestore) {
+          cuteAlert('', 'บันทึกสำเร็จ', '✅').then(_restoreSaveOptionReturnModal);
+        }
       }
 
       // ☁️ อัปโหลดไฟล์รูปภาพ/PDF ขึ้น Google Drive
@@ -8314,16 +8549,16 @@
 
         google.script.run
           .withSuccessHandler(function(res) {
-            if (loader) loader.style.display = 'none';
+            hideLoadingPopup();
             if (res && res.status === 'success') {
-              cuteAlert('', 'บันทึกสำเร็จ', '✅');
+              cuteAlert('', 'บันทึกสำเร็จ', '✅').then(_restoreSaveOptionReturnModal);
             } else {
-              cuteAlert((res && res.msg) ? res.msg : 'ไม่สามารถบันทึกลง Google Drive ได้ครับ', 'เกิดข้อผิดพลาด', '❌');
+              cuteAlert((res && res.msg) ? res.msg : 'ไม่สามารถบันทึกลง Google Drive ได้ครับ', 'เกิดข้อผิดพลาด', '❌').then(_restoreSaveOptionReturnModal);
             }
           })
           .withFailureHandler(function(err) {
-            if (loader) loader.style.display = 'none';
-            cuteAlert('เกิดข้อผิดพลาดในการบันทึกลง Drive: ' + err, 'เกิดข้อผิดพลาด', '❌');
+            hideLoadingPopup();
+            cuteAlert('เกิดข้อผิดพลาดในการบันทึกลง Drive: ' + err, 'เกิดข้อผิดพลาด', '❌').then(_restoreSaveOptionReturnModal);
           })
           .saveActivityReportToDrive(payload);
       }
@@ -8337,6 +8572,7 @@
           cuteAlert('ฟังก์ชันนี้สำหรับครูบรรณารักษ์ (Admin) เท่านั้นครับ', 'สงวนสิทธิ์ Admin', '🔒');
           return;
         }
+        _hideOtherOverlaysExcept('saveCenterChoiceModal');
         const m = document.getElementById('saveCenterChoiceModal');
         if (m) m.style.display = 'flex';
       }
@@ -8380,6 +8616,7 @@
             const searchEl = document.getElementById('archive-search-input');
             if (searchEl) searchEl.value = '';
             renderActivityArchiveList(cachedActivityArchive);
+            _hideOtherOverlaysExcept('activityArchiveModal');
             if (modal) modal.style.display = 'flex';
           })
           .withFailureHandler(function(err) {
@@ -8539,6 +8776,7 @@
           cuteAlert("ฟังก์ชันนี้สำหรับครูบรรณารักษ์ (Admin) เท่านั้นครับ", "สงวนสิทธิ์ Admin", "🔒");
           return;
         }
+        _hideOtherOverlaysExcept('cardOrCertHubModal');
         const m = document.getElementById('cardOrCertHubModal');
         if (m) m.style.display = 'flex';
       }
@@ -8553,6 +8791,7 @@
           cuteAlert("ฟังก์ชันนี้สำหรับครูบรรณารักษ์ (Admin) เท่านั้นครับ", "สงวนสิทธิ์ Admin", "🔒");
           return;
         }
+        _hideOtherOverlaysExcept('certTypeChoiceModal');
         const m = document.getElementById('certTypeChoiceModal');
         if (m) m.style.display = 'flex';
       }
@@ -8563,8 +8802,19 @@
       }
 
       // 🖼️ จัดการพื้นหลังเกียรติบัตร
-      function openCertBgModal() {
+      let _certBgReturnModalId = '';
+      function openCertBgModal(source) {
+        if (source === 'contest') {
+          _certBgReturnModalId = 'contestCertModal';
+        } else if (source === 'reader') {
+          _certBgReturnModalId = 'readerCertModal';
+        } else {
+          _certBgReturnModalId = _isOverlayVisible(document.getElementById('contestCertModal'))
+            ? 'contestCertModal'
+            : (_isOverlayVisible(document.getElementById('readerCertModal')) ? 'readerCertModal' : '');
+        }
         renderCertBgGallery();
+        _hideOtherOverlaysExcept('certBgModal');
         const m = document.getElementById('certBgModal');
         if (m) m.style.display = 'flex';
       }
@@ -8572,6 +8822,15 @@
       function closeCertBgModal() {
         const m = document.getElementById('certBgModal');
         if (m) m.style.display = 'none';
+        const retId = _certBgReturnModalId;
+        _certBgReturnModalId = '';
+        if (retId) {
+          const retEl = document.getElementById(retId);
+          if (retEl) {
+            _hideOtherOverlaysExcept(retId);
+            retEl.style.display = 'flex';
+          }
+        }
       }
 
       function selectCertBg(bgId) {
@@ -8686,6 +8945,7 @@
             gradeSelect.innerHTML = html;
           }
           filterReaderCertStudents();
+          _hideOtherOverlaysExcept('readerCertModal');
           if (modal) modal.style.display = 'flex';
         });
       }
@@ -8833,6 +9093,7 @@
         }
         if (dateEl) onContestDateChange(dateEl.value);
 
+        _hideOtherOverlaysExcept('contestCertModal');
         const mEl = document.getElementById('contestCertModal');
         if (mEl) mEl.style.display = 'flex';
       }
@@ -9004,6 +9265,7 @@
           openCertSaveFormatModal();
         } else {
           closeContestCertModal();
+          _hideOtherOverlaysExcept('certPreviewModal');
           const prevModal = document.getElementById('certPreviewModal');
           if (prevModal) prevModal.style.display = 'flex';
           if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
@@ -9078,7 +9340,7 @@
 
                 <div class="cert-footer-wrap">
                   <div class="cert-sig-block">
-                    <div class="cert-sig-name">(นางสาวกันตนา จิตรบรรจง)</div>
+                    <div class="cert-sig-name">(${_escReportHtml(getDirectorName())})</div>
                     <div class="cert-sig-pos">ผู้อำนวยการ${_escReportHtml(getSchoolName())}</div>
                   </div>
                 </div>
@@ -9129,6 +9391,7 @@
         const tbTitle = document.getElementById('cert-preview-toolbar-title');
         if (tbTitle) tbTitle.innerText = '🏆 เกียรติบัตรยอดนักอ่าน';
 
+        _hideOtherOverlaysExcept('certPreviewModal');
         const prevModal = document.getElementById('certPreviewModal');
         if (prevModal) prevModal.style.display = 'flex';
         if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
@@ -9266,6 +9529,7 @@
           cuteAlert('ฟังก์ชันนี้สำหรับครูบรรณารักษ์ (Admin) เท่านั้นครับ', 'สงวนสิทธิ์ Admin', '🔒');
           return;
         }
+        _hideOtherOverlaysExcept('documentHubModal');
         const m = document.getElementById('documentHubModal');
         if (m) m.style.display = 'flex';
       }
@@ -9308,6 +9572,7 @@
             const searchEl = document.getElementById('media-search-input');
             if (searchEl) searchEl.value = '';
             renderLearningMediaList(cachedLearningMediaItems);
+            _hideOtherOverlaysExcept('learningMediaModal');
             if (modal) modal.style.display = 'flex';
           })
           .withFailureHandler(function(err) {
@@ -9400,7 +9665,11 @@
         container.innerHTML = html;
       }
 
+      let _addMediaOpenedFromList = false;
+
       function openAddLearningMediaModal() {
+        const listModal = document.getElementById('learningMediaModal');
+        _addMediaOpenedFromList = _isOverlayVisible(listModal);
         _populateMediaCategorySelects();
         pendingMediaUploadFiles = [];
         const titleEl = document.getElementById('media-title-input');
@@ -9424,13 +9693,20 @@
         if (prevName) prevName.innerText = '';
         if (prevList) { prevList.innerHTML = ''; prevList.style.display = 'none'; }
 
+        _hideOtherOverlaysExcept('addLearningMediaModal');
         const m = document.getElementById('addLearningMediaModal');
         if (m) m.style.display = 'flex';
       }
 
-      function closeAddLearningMediaModal() {
+      function closeAddLearningMediaModal(skipRestore) {
         const m = document.getElementById('addLearningMediaModal');
         if (m) m.style.display = 'none';
+        if (!skipRestore && _addMediaOpenedFromList) {
+          _addMediaOpenedFromList = false;
+          _hideOtherOverlaysExcept('learningMediaModal');
+          const listModal = document.getElementById('learningMediaModal');
+          if (listModal) listModal.style.display = 'flex';
+        }
       }
 
       function onSelectExistingMediaCategory(val) {
@@ -9574,7 +9850,8 @@
           return;
         }
 
-        closeAddLearningMediaModal();
+        closeAddLearningMediaModal(true);
+        _addMediaOpenedFromList = false;
         showLoadingPopup('กำลังบันทึก...');
 
         let successCount = 0;
