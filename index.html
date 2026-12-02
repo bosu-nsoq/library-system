@@ -55,14 +55,14 @@
 
     <link href="https://fonts.googleapis.com/css2?family=Mali:ital,wght@0,200;0,300;0,400;0,500;0,600;0,700;1,200;1,300;1,400;1,500;1,600;1,700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
-    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script defer src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
     <style>
       *, *::before, *::after, html, body, button, input, select, textarea, optgroup, option {
@@ -3054,6 +3054,25 @@
         });
       }
 
+      function _lsWriteCache(key, data) {
+        try {
+          localStorage.setItem('wntk_cache_' + key, JSON.stringify({ ts: Date.now(), data: data }));
+        } catch (e) {}
+      }
+
+      function _lsReadCache(key) {
+        try {
+          const raw = localStorage.getItem('wntk_cache_' + key);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || parsed.data === undefined) return null;
+          if (_fsLastMutationAt > 0 && Number(parsed.ts || 0) < _fsLastMutationAt) return null;
+          return parsed.data;
+        } catch (e) {
+          return null;
+        }
+      }
+
       function _applyFullLibraryDataObj(data) {
         if (!data) return;
         if (data.students) localDB.students = data.students;
@@ -3062,6 +3081,17 @@
         if (data.redeemedThisMonthByStudent) localDB.redeemedThisMonthByStudent = data.redeemedThisMonthByStudent;
         if (data.schoolSettings) applySchoolConfig(data.schoolSettings);
         localDB.loaded = true;
+        if (typeof dataCache !== 'undefined') {
+          dataCache.book = {};
+          dataCache.student = {};
+        }
+        _lsWriteCache('full_data', {
+          students: localDB.students,
+          books: localDB.books,
+          rewards: localDB.rewards,
+          redeemedThisMonthByStudent: localDB.redeemedThisMonthByStudent,
+          schoolSettings: data.schoolSettings || null
+        });
         if (typeof _populateBookCategoryDropdowns === 'function') {
           _populateBookCategoryDropdowns();
         }
@@ -3090,10 +3120,14 @@
       function _fetchFastOrRpc(docId, rpcInvoker, onSuccess, onError) {
         fsReadCacheDoc(docId, 2600).then(function(cached) {
           if (cached && cached.data !== null && cached.data !== undefined) {
+            _lsWriteCache(docId, cached.data);
             onSuccess(cached.data, true);
             return;
           }
           rpcInvoker(function(res) {
+            if (res !== undefined && res !== null && res.status !== 'error') {
+              _lsWriteCache(docId, res);
+            }
             onSuccess(res, false);
           }, onError);
         });
@@ -3108,18 +3142,27 @@
         fsSubscribeCacheDoc('guest_summary', function(summary) {
           if (!summary) return;
           cachedGuestSummary = summary;
+          _lsWriteCache('guest_summary', summary);
           if (summary.schoolSettings) applySchoolConfig(summary.schoolSettings);
           if (typeof renderGuestHomeData === 'function') renderGuestHomeData(summary);
         });
         fsSubscribeCacheDoc('full_data_books', function(booksMap) {
           if (booksMap && localDB && localDB.loaded) {
             localDB.books = booksMap;
+            if (typeof dataCache !== 'undefined') dataCache.book = {};
+            _lsWriteCache('full_data', {
+              students: localDB.students,
+              books: localDB.books,
+              rewards: localDB.rewards,
+              redeemedThisMonthByStudent: localDB.redeemedThisMonthByStudent
+            });
             if (typeof _populateBookCategoryDropdowns === 'function') _populateBookCategoryDropdowns();
           }
         });
         fsSubscribeCacheDoc('full_data_students', function(studentsMap) {
           if (studentsMap && localDB && localDB.loaded) {
             localDB.students = studentsMap;
+            if (typeof dataCache !== 'undefined') dataCache.student = {};
           }
         });
         fsSubscribeCacheDoc('full_data_meta', function(meta) {
@@ -3324,19 +3367,39 @@
 
              applyRolePermissions(currentUserRole, currentUser);
 
-             // โหลดข้อมูลทั้งหมดให้เสร็จก่อนแสดงหน้าใช้งานหลัก
-             showLoadingPopup();
-             syncLibraryData(function() {
-               hideLoadingPopup();
+             const cachedFull = _lsReadCache('full_data');
+             if (cachedFull && cachedFull.books && cachedFull.students) {
+               _applyFullLibraryDataObj(cachedFull);
                if (mainApp) mainApp.style.display = 'block';
                if (!_isMobileOrTouchDevice()) {
                  const sidEl = document.getElementById('sid');
                  if (sidEl) sidEl.focus();
                }
-             });
+               syncLibraryData();
+             } else {
+               // โหลดข้อมูลทั้งหมดให้เสร็จก่อนแสดงหน้าใช้งานหลัก
+               showLoadingPopup();
+               syncLibraryData(function() {
+                 hideLoadingPopup();
+                 if (mainApp) mainApp.style.display = 'block';
+                 if (!_isMobileOrTouchDevice()) {
+                   const sidEl = document.getElementById('sid');
+                   if (sidEl) sidEl.focus();
+                 }
+               });
+             }
 
          } else {
+             const cachedFull = _lsReadCache('full_data');
+             if (cachedFull && cachedFull.books && cachedFull.students) {
+               _applyFullLibraryDataObj(cachedFull);
+             }
              loadGuestHomeData(true);
+             setTimeout(function() {
+               _loadFullDataFromFirestore().then(function(fsData) {
+                 if (fsData) _applyFullLibraryDataObj(fsData);
+               });
+             }, 250);
          }
 
       });
@@ -3368,8 +3431,16 @@
 
       function loadGuestHomeData(showAfterLoad) {
         const guestHome = document.getElementById('guest-home');
-        if (showAfterLoad && guestHome) guestHome.style.display = 'none';
-        showLoadingPopup();
+        const lsGuest = _lsReadCache('guest_summary');
+        if (lsGuest) {
+          cachedGuestSummary = lsGuest;
+          if (lsGuest.schoolSettings) applySchoolConfig(lsGuest.schoolSettings);
+          renderGuestHomeData(lsGuest);
+          if (showAfterLoad && guestHome) guestHome.style.display = 'block';
+        } else {
+          if (showAfterLoad && guestHome) guestHome.style.display = 'none';
+          showLoadingPopup();
+        }
 
         _fetchFastOrRpc(
           'guest_summary',
@@ -3377,16 +3448,18 @@
             google.script.run.withSuccessHandler(onOk).withFailureHandler(onErr).getGuestLibrarySummary();
           },
           function(res) {
-            hideLoadingPopup();
+            if (!lsGuest) hideLoadingPopup();
             cachedGuestSummary = res || null;
             if (res && res.schoolSettings) applySchoolConfig(res.schoolSettings);
             renderGuestHomeData(res);
             if (showAfterLoad && guestHome) guestHome.style.display = 'block';
           },
           function() {
-            hideLoadingPopup();
-            renderGuestHomeData(null);
-            if (showAfterLoad && guestHome) guestHome.style.display = 'block';
+            if (!lsGuest) {
+              hideLoadingPopup();
+              renderGuestHomeData(null);
+              if (showAfterLoad && guestHome) guestHome.style.display = 'block';
+            }
           }
         );
       }
@@ -4920,6 +4993,21 @@
         executeBorrowOrReturn(type, sid, bookIds, currentStudentName);
       }
 
+      function _isBookItemBorrowed(queueItem, bookDb) {
+        const qStatus = (queueItem && queueItem.status && !String(queueItem.status).includes('กำลังโหลด') && !String(queueItem.status).includes('กำลังดึง'))
+          ? String(queueItem.status)
+          : '';
+        if (qStatus) {
+          if (qStatus.includes('ถูกยืม') || qStatus.includes('ยืมแล้ว')) return true;
+          if (qStatus.includes('ว่าง')) return false;
+        }
+        if (bookDb) {
+          const dStatus = String(bookDb.status || '');
+          if (dStatus.includes('ถูกยืม') || dStatus.includes('ยืมแล้ว') || bookDb.available === 0) return true;
+        }
+        return false;
+      }
+
       function openConfirmBorrowModal(sid, bookIds, studentName) {
         document.getElementById('confirm-borrow-student').innerText = '👤 ผู้ยืม: ' + (studentName || sid);
         document.getElementById('confirm-borrow-count').innerText = bookIds.length;
@@ -4931,8 +5019,7 @@
           const bName = (queueItem && queueItem.name && !queueItem.name.includes('กำลังดึง')) 
                         ? queueItem.name 
                         : ((bookDb && bookDb.name) || bid);
-          const bStatus = (queueItem && queueItem.status) || (bookDb && bookDb.status) || '';
-          const isBorrowed = bStatus.includes('ถูกยืม') || bStatus.includes('ยืมแล้ว') || (bookDb && bookDb.available === 0);
+          const isBorrowed = _isBookItemBorrowed(queueItem, bookDb);
           const statusBadge = isBorrowed 
             ? '<span style="background:#FEE2E2; color:var(--danger); padding:2px 6px; border-radius:6px; font-size:10px; font-weight:600;">⚠️ ยังไม่คืน</span>' 
             : '<span style="background:#D8F3DC; color:var(--primary); padding:2px 6px; border-radius:6px; font-size:10px; font-weight:600;">พร้อมยืม</span>';
@@ -4984,13 +5071,11 @@
 
                           : ((bookDb && bookDb.name) || bid);
 
-            const bStatus = (queueItem && queueItem.status) || (bookDb && bookDb.status) || "";
-
             const borrower = (queueItem && queueItem.borrowerName) || (bookDb && bookDb.borrowerName) || "";
 
             
 
-            const isBorrowed = bStatus.includes("ถูกยืม") || bStatus.includes("ยืมแล้ว") || (bookDb && bookDb.available === 0);
+            const isBorrowed = _isBookItemBorrowed(queueItem, bookDb);
 
             if (isBorrowed) {
 
@@ -5075,11 +5160,16 @@
 
                   if (localDB.books[id]) {
 
+                    const curAvail = (localDB.books[id].available !== undefined && localDB.books[id].available !== null)
+                      ? Number(localDB.books[id].available)
+                      : (Number(localDB.books[id].totalQty) || 1);
+                    const totalQty = Math.max(1, Number(localDB.books[id].totalQty) || 1);
+
                     if (type === 'borrow') {
 
-                      localDB.books[id].status = "ถูกยืม";
-
-                      localDB.books[id].available = Math.max(0, (localDB.books[id].available || 1) - 1);
+                      const nextAvail = Math.max(0, curAvail - 1);
+                      localDB.books[id].available = nextAvail;
+                      localDB.books[id].status = nextAvail > 0 ? `ว่าง จำนวน ${nextAvail} เล่ม` : "ถูกยืม (ว่าง 0 เล่ม)";
 
                       if (currentStudentName) localDB.books[id].borrowerName = currentStudentName;
 
@@ -5089,9 +5179,11 @@
 
                     } else if (type === 'return') {
 
-                      localDB.books[id].status = "ว่าง";
-
-                      localDB.books[id].available = Math.max(1, (localDB.books[id].available || 0) + 1);
+                      const nextAvail = Math.min(totalQty, Math.max(1, curAvail + 1));
+                      localDB.books[id].available = nextAvail;
+                      localDB.books[id].status = `ว่าง จำนวน ${nextAvail} เล่ม`;
+                      localDB.books[id].borrowerName = "";
+                      localDB.books[id].copies = [];
 
                       localDB.books[id].borrowDaysText = "";
 
@@ -5105,6 +5197,12 @@
 
               }
 
+              _lsWriteCache('full_data', {
+                students: localDB.students,
+                books: localDB.books,
+                rewards: localDB.rewards,
+                redeemedThisMonthByStudent: localDB.redeemedThisMonthByStudent
+              });
               _markLocalMutation();
               syncLibraryData(); // อัปเดตฐานข้อมูลในเครื่องทันทีหลังทำรายการสำเร็จ
 
@@ -5416,12 +5514,88 @@
 
 
 
+      function _renderHistoryModalList(data) {
+        const badge = document.getElementById('hist-count-badge');
+        if (!data || data.length === 0) {
+          if (badge) badge.innerText = '0 รายการ';
+          document.getElementById('hist-content').innerHTML = "<div style='text-align: center; color: var(--text-sub); padding: 35px;'>❌ ยังไม่มีประวัติการทำรายการ</div>";
+          return;
+        }
+        if (badge) badge.innerText = `${data.length} รายการ`;
+
+        let html = ""; 
+        data.forEach(h => {
+          const isBorrow = h.action === "ยืม";
+          const isReturn = h.action === "คืน";
+          const isReward = h.action && h.action.includes("แลก");
+          
+          let actionBadgeBg = "#F3F4F6";
+          let actionBadgeColor = "#495057";
+          let actionIcon = "📝";
+          if (isBorrow) {
+            actionBadgeBg = "#D8F3DC";
+            actionBadgeColor = "#2D6A4F";
+            actionIcon = "📖";
+          } else if (isReturn) {
+            actionBadgeBg = "#E0F2FE";
+            actionBadgeColor = "#0369A1";
+            actionIcon = "↩️";
+          } else if (isReward) {
+            actionBadgeBg = "#FEF3C7";
+            actionBadgeColor = "#B45309";
+            actionIcon = "🎁";
+          }
+
+          const safeStudent = h.studentName || 'สมาชิกทั่วไป';
+          const safeBook = h.bookName || h.bookId || '-';
+          const dateDisplay = (h.date ? h.date + ' ' : '') + (h.time ? h.time + ' น.' : '');
+          const cleanNote = String(h.note || '')
+            .replace(/\(\s*[+-]?\d*\s*คะแนน[^)]*\)/gi, '')
+            .replace(/\(\s*คืนช้า[^)]*\)/gi, '')
+            .replace(/\(\s*-\d+\s*\)/g, '')
+            .trim();
+
+          html += `
+            <div style="background: white; border: 1.5px solid #E9ECEF; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.02); text-align: left;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <span style="background: ${actionBadgeBg}; color: ${actionBadgeColor}; padding: 2px 8px; border-radius: 8px; font-weight: 700; font-size: 11.5px;">
+                    ${actionIcon} ${h.action}
+                  </span>
+                  <span style="font-size: 11px; color: var(--text-sub); font-weight: 500;">
+                    📅 ${dateDisplay}
+                  </span>
+                </div>
+                <button type="button" onclick="deleteLog(${h.rowIndex})" title="ลบรายการนี้" style="border: none; background: transparent; cursor: pointer; color: #E63946; font-size: 14px; padding: 2px 4px; line-height: 1;">🗑️</button>
+              </div>
+              <div style="font-size: 12px; color: var(--text-main); line-height: 1.55;">
+                <div>👤 <b>สมาชิก:</b> ${safeStudent}</div>
+                ${h.studentId ? `<div style="font-size:11px; color:var(--text-sub); padding-left:18px;">รหัสผู้ใช้: ${h.studentId}</div>` : ''}
+                <div>📚 <b>หนังสือ:</b> <span style="color: var(--primary); font-weight: 700;">${safeBook}</span></div>
+                ${h.bookId ? `<div style="font-size:11px; color:var(--text-sub); padding-left:18px;">รหัสหนังสือ: ${h.bookId}</div>` : ''}
+                ${h.dueDate ? `<div style="font-size: 11.5px; color: #D00000; font-weight: 600;">⏰ กำหนดส่ง: ${h.dueDate}</div>` : ''}
+                ${cleanNote ? `<div style="font-size: 11.5px; color: #555; background: #F8F9FA; padding: 2px 6px; border-radius: 6px; margin-top: 3px; display: inline-block;">💬 ${cleanNote}</div>` : ''}
+                ${h.staffName ? `<div style="font-size: 10.5px; color: #888; margin-top: 2px; text-align: right;">เจ้าหน้าที่: ${h.staffName}</div>` : ''}
+              </div>
+            </div>
+          `;
+        }); 
+        document.getElementById('hist-content').innerHTML = html;
+      }
+
       function showHistory() { 
         const histModal = document.getElementById('historyModal');
-        if (histModal) histModal.style.display = 'none';
-        const container = document.getElementById('hist-content');
-        if (container) container.innerHTML = "";
-        showLoadingPopup();
+        const lsLogs = _lsReadCache('recent_logs');
+        if (lsLogs) {
+          _renderHistoryModalList(lsLogs);
+          _hideOtherOverlaysExcept('historyModal');
+          if (histModal) histModal.style.display = 'flex';
+        } else {
+          if (histModal) histModal.style.display = 'none';
+          const container = document.getElementById('hist-content');
+          if (container) container.innerHTML = "";
+          showLoadingPopup();
+        }
 
         _fetchFastOrRpc(
           'recent_logs',
@@ -5429,82 +5603,19 @@
             google.script.run.withFailureHandler(onErr).withSuccessHandler(onOk).getRecentLogs();
           },
           function(data) {
-            hideLoadingPopup(); 
-            if (!data || data.length === 0) {
-              document.getElementById('hist-content').innerHTML = "<div style='text-align: center; color: var(--text-sub); padding: 35px;'>❌ ยังไม่มีประวัติการทำรายการ</div>";
+            if (!lsLogs) hideLoadingPopup();
+            _renderHistoryModalList(data);
+            if (!lsLogs || _isOverlayVisible(histModal)) {
               _hideOtherOverlaysExcept('historyModal');
               if (histModal) histModal.style.display = 'flex';
-              return;
             }
-
-            const badge = document.getElementById('hist-count-badge');
-            if (badge) badge.innerText = `${data.length} รายการ`;
-
-            let html = ""; 
-            data.forEach(h => {
-              const isBorrow = h.action === "ยืม";
-              const isReturn = h.action === "คืน";
-              const isReward = h.action && h.action.includes("แลก");
-              
-              let actionBadgeBg = "#F3F4F6";
-              let actionBadgeColor = "#495057";
-              let actionIcon = "📝";
-              if (isBorrow) {
-                actionBadgeBg = "#D8F3DC";
-                actionBadgeColor = "#2D6A4F";
-                actionIcon = "📖";
-              } else if (isReturn) {
-                actionBadgeBg = "#E0F2FE";
-                actionBadgeColor = "#0369A1";
-                actionIcon = "↩️";
-              } else if (isReward) {
-                actionBadgeBg = "#FEF3C7";
-                actionBadgeColor = "#B45309";
-                actionIcon = "🎁";
-              }
-
-              const safeStudent = h.studentName || 'สมาชิกทั่วไป';
-              const safeBook = h.bookName || h.bookId || '-';
-              const dateDisplay = (h.date ? h.date + ' ' : '') + (h.time ? h.time + ' น.' : '');
-              const cleanNote = String(h.note || '')
-                .replace(/\(\s*[+-]?\d*\s*คะแนน[^)]*\)/gi, '')
-                .replace(/\(\s*คืนช้า[^)]*\)/gi, '')
-                .replace(/\(\s*-\d+\s*\)/g, '')
-                .trim();
-
-              html += `
-                <div style="background: white; border: 1.5px solid #E9ECEF; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.02); text-align: left;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                    <div style="display: flex; align-items: center; gap: 6px;">
-                      <span style="background: ${actionBadgeBg}; color: ${actionBadgeColor}; padding: 2px 8px; border-radius: 8px; font-weight: 700; font-size: 11.5px;">
-                        ${actionIcon} ${h.action}
-                      </span>
-                      <span style="font-size: 11px; color: var(--text-sub); font-weight: 500;">
-                        📅 ${dateDisplay}
-                      </span>
-                    </div>
-                    <button type="button" onclick="deleteLog(${h.rowIndex})" title="ลบรายการนี้" style="border: none; background: transparent; cursor: pointer; color: #E63946; font-size: 14px; padding: 2px 4px; line-height: 1;">🗑️</button>
-                  </div>
-                  <div style="font-size: 12px; color: var(--text-main); line-height: 1.55;">
-                    <div>👤 <b>สมาชิก:</b> ${safeStudent}</div>
-                    ${h.studentId ? `<div style="font-size:11px; color:var(--text-sub); padding-left:18px;">รหัสผู้ใช้: ${h.studentId}</div>` : ''}
-                    <div>📚 <b>หนังสือ:</b> <span style="color: var(--primary); font-weight: 700;">${safeBook}</span></div>
-                    ${h.bookId ? `<div style="font-size:11px; color:var(--text-sub); padding-left:18px;">รหัสหนังสือ: ${h.bookId}</div>` : ''}
-                    ${h.dueDate ? `<div style="font-size: 11.5px; color: #D00000; font-weight: 600;">⏰ กำหนดส่ง: ${h.dueDate}</div>` : ''}
-                    ${cleanNote ? `<div style="font-size: 11.5px; color: #555; background: #F8F9FA; padding: 2px 6px; border-radius: 6px; margin-top: 3px; display: inline-block;">💬 ${cleanNote}</div>` : ''}
-                    ${h.staffName ? `<div style="font-size: 10.5px; color: #888; margin-top: 2px; text-align: right;">เจ้าหน้าที่: ${h.staffName}</div>` : ''}
-                  </div>
-                </div>
-              `;
-            }); 
-            document.getElementById('hist-content').innerHTML = html; 
-            _hideOtherOverlaysExcept('historyModal');
-            if (histModal) histModal.style.display = 'flex';
           },
           function() {
-            hideLoadingPopup();
-            _hideOtherOverlaysExcept('historyModal');
-            if (histModal) histModal.style.display = 'flex';
+            if (!lsLogs) {
+              hideLoadingPopup();
+              _hideOtherOverlaysExcept('historyModal');
+              if (histModal) histModal.style.display = 'flex';
+            }
           }
         );
       }
@@ -5723,14 +5834,14 @@
 
           if (res && res.status === "success") {
             _markLocalMutation();
+            if (typeof dataCache !== 'undefined') {
+              dataCache.book = {};
+              dataCache.student = {};
+            }
 
             if (res.libraryData) {
 
-              localDB = res.libraryData;
-
-              localDB.loaded = true;
-
-              if (typeof _populateBookCategoryDropdowns === 'function') _populateBookCategoryDropdowns();
+              _applyFullLibraryDataObj(res.libraryData);
 
             }
 
@@ -5820,7 +5931,12 @@
              google.script.run.withFailureHandler(() => { hideLoadingPopup(); }).withSuccessHandler(() => {
 
                 hideLoadingPopup();
+                if (typeof dataCache !== 'undefined') {
+                  dataCache.book = {};
+                  dataCache.student = {};
+                }
                 _markLocalMutation();
+                syncLibraryData();
 
                 showHistory();
 
@@ -5844,7 +5960,6 @@
 
       function loadStats(range, btnElement) {
          const statsModal = document.getElementById('statsModal');
-         if (statsModal) statsModal.style.display = 'none';
 
          if(btnElement) {
 
@@ -5864,26 +5979,15 @@
 
          }
 
-         
-
-         document.getElementById('st-borrows').innerText = "...";
-         document.getElementById('st-returns').innerText = "...";
-         document.getElementById('st-top-students').innerHTML = "";
-         document.getElementById('st-top-books').innerHTML = "";
-         showLoadingPopup();
-
-         const onStatsLoaded = function(data) {
-            hideLoadingPopup(); 
-
+         const renderStatsData = function(data) {
+            if (!data) return;
             document.getElementById('st-borrows').innerText = data.borrows; 
 
             document.getElementById('st-returns').innerText = data.returns; 
 
-            
-
             let htmlS = ""; let medals = ["🥇", "🥈", "🥉"];
 
-            data.topStudents.forEach((s,i) => {
+            (data.topStudents || []).forEach((s,i) => {
 
                htmlS += `<div class="hist-item" style="background:white; margin-bottom:5px;">
 
@@ -5897,11 +6001,9 @@
 
             document.getElementById('st-top-students').innerHTML = htmlS || "<div style='text-align:center; color:var(--text-sub);'>ไม่มีข้อมูล</div>"; 
 
-
-
             let htmlB = ""; 
 
-            data.topBooks.forEach((b,i) => {
+            (data.topBooks || []).forEach((b,i) => {
 
                htmlB += `<div class="hist-item" style="background:white; margin-bottom:5px;">
 
@@ -5913,18 +6015,42 @@
 
             }); 
 
-            document.getElementById('st-top-books').innerHTML = htmlB || "<div style='text-align:center; color:var(--text-sub);'>ไม่มีข้อมูล</div>"; 
-            _hideOtherOverlaysExcept('statsModal');
-            if (statsModal) statsModal.style.display = 'flex';
-         };
-
-         const onStatsErr = function() {
-            hideLoadingPopup();
-            _hideOtherOverlaysExcept('statsModal');
-            if (statsModal) statsModal.style.display = 'flex';
+            document.getElementById('st-top-books').innerHTML = htmlB || "<div style='text-align:center; color:var(--text-sub);'>ไม่มีข้อมูล</div>";
          };
 
          const isPresetStats = (typeof range === 'string' && (range === 'day' || range === 'month' || range === 'year' || range === 'all'));
+         const lsStats = isPresetStats ? _lsReadCache('stats_' + range) : null;
+
+         if (lsStats) {
+           renderStatsData(lsStats);
+           _hideOtherOverlaysExcept('statsModal');
+           if (statsModal) statsModal.style.display = 'flex';
+         } else {
+           if (statsModal) statsModal.style.display = 'none';
+           document.getElementById('st-borrows').innerText = "...";
+           document.getElementById('st-returns').innerText = "...";
+           document.getElementById('st-top-students').innerHTML = "";
+           document.getElementById('st-top-books').innerHTML = "";
+           showLoadingPopup();
+         }
+
+         const onStatsLoaded = function(data) {
+            if (!lsStats) hideLoadingPopup(); 
+            renderStatsData(data);
+            if (!lsStats || _isOverlayVisible(statsModal)) {
+              _hideOtherOverlaysExcept('statsModal');
+              if (statsModal) statsModal.style.display = 'flex';
+            }
+         };
+
+         const onStatsErr = function() {
+            if (!lsStats) {
+              hideLoadingPopup();
+              _hideOtherOverlaysExcept('statsModal');
+              if (statsModal) statsModal.style.display = 'flex';
+            }
+         };
+
          if (isPresetStats) {
            _fetchFastOrRpc(
              'stats_' + range,
@@ -8797,15 +8923,41 @@
         if (m) m.style.display = 'none';
       }
 
+      function _applyActivityArchiveRes(res, modal) {
+        cachedActivityArchive = res.items || [];
+        cachedArchiveFolderUrl = res.folderUrl || '';
+
+        const folderWrap = document.getElementById('archive-folder-wrap');
+        const folderBtn = document.getElementById('archive-folder-link');
+        if (folderWrap && folderBtn) {
+          if (cachedArchiveFolderUrl) {
+            folderBtn.href = cachedArchiveFolderUrl;
+            folderWrap.style.display = 'block';
+          } else {
+            folderWrap.style.display = 'none';
+          }
+        }
+
+        const searchEl = document.getElementById('archive-search-input');
+        if (searchEl) searchEl.value = '';
+        renderActivityArchiveList(cachedActivityArchive);
+        _hideOtherOverlaysExcept('activityArchiveModal');
+        if (modal) modal.style.display = 'flex';
+      }
+
       function showActivityArchiveModal() {
         if (currentUserRole !== 'admin') {
           cuteAlert('ฟังก์ชันนี้สำหรับครูบรรณารักษ์ (Admin) เท่านั้นครับ', 'สงวนสิทธิ์ Admin', '🔒');
           return;
         }
-        // ซ่อน Modal ก่อนแสดง Loading เพื่อไม่ให้ซ้อนทับกัน
         const modal = document.getElementById('activityArchiveModal');
-        if (modal) modal.style.display = 'none';
-        showLoadingPopup('กำลังโหลด...');
+        const lsArc = _lsReadCache('activity_archive');
+        if (lsArc && lsArc.status === 'success') {
+          _applyActivityArchiveRes(lsArc, modal);
+        } else {
+          if (modal) modal.style.display = 'none';
+          showLoadingPopup('กำลังโหลด...');
+        }
 
         _fetchFastOrRpc(
           'activity_archive',
@@ -8813,34 +8965,20 @@
             google.script.run.withSuccessHandler(onOk).withFailureHandler(onErr).getActivityReportArchive();
           },
           function(res) {
-            hideLoadingPopup();
+            if (!lsArc) hideLoadingPopup();
             if (!res || res.status === 'error') {
-              cuteAlert((res && res.msg) ? res.msg : 'ไม่สามารถโหลดคลังรายงานได้ครับ', 'เกิดข้อผิดพลาด', '❌');
+              if (!lsArc) cuteAlert((res && res.msg) ? res.msg : 'ไม่สามารถโหลดคลังรายงานได้ครับ', 'เกิดข้อผิดพลาด', '❌');
               return;
             }
-            cachedActivityArchive = res.items || [];
-            cachedArchiveFolderUrl = res.folderUrl || '';
-
-            const folderWrap = document.getElementById('archive-folder-wrap');
-            const folderBtn = document.getElementById('archive-folder-link');
-            if (folderWrap && folderBtn) {
-              if (cachedArchiveFolderUrl) {
-                folderBtn.href = cachedArchiveFolderUrl;
-                folderWrap.style.display = 'block';
-              } else {
-                folderWrap.style.display = 'none';
-              }
+            if (!lsArc || _isOverlayVisible(modal)) {
+              _applyActivityArchiveRes(res, modal);
             }
-
-            const searchEl = document.getElementById('archive-search-input');
-            if (searchEl) searchEl.value = '';
-            renderActivityArchiveList(cachedActivityArchive);
-            _hideOtherOverlaysExcept('activityArchiveModal');
-            if (modal) modal.style.display = 'flex';
           },
           function(err) {
-            hideLoadingPopup();
-            cuteAlert('ไม่สามารถเชื่อมต่อคลังรายงานได้: ' + err, 'เกิดข้อผิดพลาด', '❌');
+            if (!lsArc) {
+              hideLoadingPopup();
+              cuteAlert('ไม่สามารถเชื่อมต่อคลังรายงานได้: ' + err, 'เกิดข้อผิดพลาด', '❌');
+            }
           }
         );
       }
@@ -9763,14 +9901,41 @@
         if (m) m.style.display = 'none';
       }
 
+      function _applyLearningMediaRes(res, modal) {
+        cachedLearningMediaItems = res.items || [];
+        cachedLearningMediaCategories = res.categories || [];
+
+        const folderBtn = document.getElementById('media-folder-link');
+        if (folderBtn) {
+          if (res.folderUrl) {
+            folderBtn.href = res.folderUrl;
+            folderBtn.style.display = 'inline-flex';
+          } else {
+            folderBtn.style.display = 'none';
+          }
+        }
+
+        _populateMediaCategorySelects();
+        const searchEl = document.getElementById('media-search-input');
+        if (searchEl) searchEl.value = '';
+        renderLearningMediaList(cachedLearningMediaItems);
+        _hideOtherOverlaysExcept('learningMediaModal');
+        if (modal) modal.style.display = 'flex';
+      }
+
       function showLearningMediaModal() {
         if (currentUserRole !== 'admin') {
           cuteAlert('ฟังก์ชันนี้สำหรับครูบรรณารักษ์ (Admin) เท่านั้นครับ', 'สงวนสิทธิ์ Admin', '🔒');
           return;
         }
         const modal = document.getElementById('learningMediaModal');
-        if (modal) modal.style.display = 'none';
-        showLoadingPopup();
+        const lsMedia = _lsReadCache('learning_media');
+        if (lsMedia && lsMedia.status === 'success') {
+          _applyLearningMediaRes(lsMedia, modal);
+        } else {
+          if (modal) modal.style.display = 'none';
+          showLoadingPopup();
+        }
 
         _fetchFastOrRpc(
           'learning_media',
@@ -9778,34 +9943,20 @@
             google.script.run.withSuccessHandler(onOk).withFailureHandler(onErr).getLearningMediaList();
           },
           function(res) {
-            hideLoadingPopup();
+            if (!lsMedia) hideLoadingPopup();
             if (!res || res.status === 'error') {
-              cuteAlert((res && res.msg) ? res.msg : 'ไม่สามารถโหลดคลังสื่อการเรียนรู้ได้ครับ', 'เกิดข้อผิดพลาด', '❌');
+              if (!lsMedia) cuteAlert((res && res.msg) ? res.msg : 'ไม่สามารถโหลดคลังสื่อการเรียนรู้ได้ครับ', 'เกิดข้อผิดพลาด', '❌');
               return;
             }
-            cachedLearningMediaItems = res.items || [];
-            cachedLearningMediaCategories = res.categories || [];
-
-            const folderBtn = document.getElementById('media-folder-link');
-            if (folderBtn) {
-              if (res.folderUrl) {
-                folderBtn.href = res.folderUrl;
-                folderBtn.style.display = 'inline-flex';
-              } else {
-                folderBtn.style.display = 'none';
-              }
+            if (!lsMedia || _isOverlayVisible(modal)) {
+              _applyLearningMediaRes(res, modal);
             }
-
-            _populateMediaCategorySelects();
-            const searchEl = document.getElementById('media-search-input');
-            if (searchEl) searchEl.value = '';
-            renderLearningMediaList(cachedLearningMediaItems);
-            _hideOtherOverlaysExcept('learningMediaModal');
-            if (modal) modal.style.display = 'flex';
           },
           function(err) {
-            hideLoadingPopup();
-            cuteAlert('ไม่สามารถเชื่อมต่อคลังสื่อการเรียนรู้ได้: ' + err, 'เกิดข้อผิดพลาด', '❌');
+            if (!lsMedia) {
+              hideLoadingPopup();
+              cuteAlert('ไม่สามารถเชื่อมต่อคลังสื่อการเรียนรู้ได้: ' + err, 'เกิดข้อผิดพลาด', '❌');
+            }
           }
         );
       }
