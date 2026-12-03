@@ -2381,6 +2381,14 @@
              <div id="reader-cert-latest-info" style="font-size: 11px; color: #2D6A4F; margin-top: 4px; line-height: 1.35;">กำลังตรวจสอบเลขที่ล่าสุด...</div>
           </div>
 
+          <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
+             <span style="font-size: 12px; font-weight: 700; color: #1B4332; white-space: nowrap;">📅 ออกให้ ณ วันที่</span>
+             <div style="position: relative; flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden;">
+                <input type="text" id="reader-date-display" class="modern-input" readonly placeholder="วว/ดด/ปปปป (พ.ศ.)" style="width: 100%; box-sizing: border-box; font-size: 13px; padding: 6px 10px; cursor: pointer; text-align: center; background: #fff; margin: 0;" onclick="_openCertDatePicker('reader')">
+                <input type="date" id="reader-date" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;" onchange="_onCertDateChange('reader', this.value)">
+             </div>
+          </div>
+
           <div style="margin-bottom: 8px;">
              <input type="text" id="reader-cert-search-input" class="modern-input" style="padding: 8px 12px; font-size: 13px;" placeholder="🔍 ค้นหาชื่อ หรือ รหัสนักเรียน..." oninput="filterReaderCertStudents()">
           </div>
@@ -9615,6 +9623,7 @@
         if (gEl) gEl.value = 'all';
         if (sEl) sEl.value = '';
         if (modal) modal.style.display = 'none';
+        _initCertDateDefault('reader');
         _loadCertNumberStateForModal('reader');
 
         _ensureCertStudentsLoaded(function(list) {
@@ -9726,8 +9735,9 @@
           return;
         }
         const certBatch = _resolveCertBatchNumbers('reader', selected.length);
+        const dateIso = (document.getElementById('reader-date')?.value || '').trim();
         closeReaderCertBuilderModal();
-        openBestReaderCerts(selected, { certNumberBatch: certBatch });
+        openBestReaderCerts(selected, { certNumberBatch: certBatch, dateIso: dateIso });
       }
 
       // 🏅 ตัวสร้างเกียรติบัตรการประกวด
@@ -9767,17 +9777,7 @@
           lvlTxt.value = lvlSel.value || 'ประถมศึกษา';
         }
 
-        const now = new Date();
-        const yCE = now.getFullYear();
-        const m = String(now.getMonth() + 1).padStart(2, '0');
-        const d = String(now.getDate()).padStart(2, '0');
-        const dateEl = document.getElementById('contest-date');
-        if (dateEl && !dateEl.value) {
-          dateEl.value = `${yCE}-${m}-${d}`;
-        }
-        const contestYearEl = document.getElementById('contest-cert-year');
-        if (contestYearEl) delete contestYearEl.dataset.userEdited;
-        if (dateEl) onContestDateChange(dateEl.value);
+        _initCertDateDefault('contest');
         _loadCertNumberStateForModal('contest');
 
         _hideOtherOverlaysExcept('contestCertModal');
@@ -9790,8 +9790,8 @@
         if (mEl) mEl.style.display = 'none';
       }
 
-      function openContestCalendar() {
-        const el = document.getElementById('contest-date');
+      function _openCertDatePicker(prefix) {
+        const el = document.getElementById(prefix + '-date');
         if (el) {
           if (typeof el.showPicker === 'function') {
             try { el.showPicker(); return; } catch (e) {}
@@ -9801,22 +9801,44 @@
         }
       }
 
-      function onContestDateChange(val) {
-        const disp = document.getElementById('contest-date-display');
+      function _initCertDateDefault(prefix) {
+        const now = new Date();
+        const yCE = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        const dateEl = document.getElementById(prefix + '-date');
+        if (dateEl && !dateEl.value) {
+          dateEl.value = `${yCE}-${m}-${d}`;
+        }
+        const yearEl = document.getElementById(prefix + '-cert-year');
+        if (yearEl) delete yearEl.dataset.userEdited;
+        if (dateEl) _onCertDateChange(prefix, dateEl.value);
+      }
+
+      function _onCertDateChange(prefix, val) {
+        const disp = document.getElementById(prefix + '-date-display');
         if (!disp) return;
         if (!val) { disp.value = ''; return; }
         const parts = val.split('-');
         if (parts.length === 3) {
           const yBE = parseInt(parts[0], 10) > 2400 ? parseInt(parts[0], 10) : parseInt(parts[0], 10) + 543;
           disp.value = `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${yBE}`;
-          const yearEl = document.getElementById('contest-cert-year');
+          const yearEl = document.getElementById(prefix + '-cert-year');
           if (yearEl && !yearEl.dataset.userEdited) {
             yearEl.value = String(yBE);
             if (typeof _applyCertNumberStateToModal === 'function') {
-              _applyCertNumberStateToModal('contest', cachedCertNumberState, false);
+              _applyCertNumberStateToModal(prefix, cachedCertNumberState, false);
             }
           }
         }
+      }
+
+      function openContestCalendar() {
+        _openCertDatePicker('contest');
+      }
+
+      function onContestDateChange(val) {
+        _onCertDateChange('contest', val);
       }
 
       function toggleContestStudentPicker() {
@@ -10062,12 +10084,10 @@
         if (!studentList || studentList.length === 0) return;
         preloadOfficialReportAssets();
 
-        const now = new Date();
-        const thaiMonths = [
-          'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
-          'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
-        ];
-        const thaiDateText = `${now.getDate()} ${thaiMonths[now.getMonth()]} ${now.getFullYear() + 543}`;
+        const chosenDateIso = (certOpts && certOpts.dateIso)
+          ? certOpts.dateIso
+          : (document.getElementById('reader-date')?.value || '').trim();
+        const thaiDateText = _formatIsoToThaiFullDate(chosenDateIso);
         const firstStudent = studentList[0];
         const firstClean = String(firstStudent.name || 'นักเรียน').trim();
         const isSingle = studentList.length === 1;
