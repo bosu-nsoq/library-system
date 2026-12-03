@@ -1103,12 +1103,16 @@
       }
       #print-c-day::-webkit-calendar-picker-indicator,
       #st-c-day::-webkit-calendar-picker-indicator,
-      #excel-c-day::-webkit-calendar-picker-indicator {
+      #excel-c-day::-webkit-calendar-picker-indicator,
+      #contest-date::-webkit-calendar-picker-indicator,
+      #reader-date::-webkit-calendar-picker-indicator {
         position: absolute;
         top: 0;
         left: 0;
         width: 100%;
         height: 100%;
+        margin: 0;
+        padding: 0;
         opacity: 0;
         cursor: pointer;
       }
@@ -2371,22 +2375,25 @@
              </button>
           </div>
 
-          <div style="background: #F0FFF4; border: 1.5px solid #D8F3DC; border-radius: 12px; padding: 7px 10px; margin-bottom: 8px; text-align: left;">
-             <div style="display: flex; align-items: center; gap: 6px;">
-                <span style="font-size: 12px; font-weight: 700; color: #1B4332; white-space: nowrap;">🔢 เลขที่</span>
-                <input type="text" id="reader-cert-seq" inputmode="numeric" maxlength="8" class="modern-input" placeholder="0001" style="flex: 1; min-width: 0; padding: 5px 8px; font-size: 13px; text-align: center; margin: 0;" oninput="_onCertNumInputChange('reader', 'seq')">
-                <span style="font-weight: 700; color: #1B4332; font-size: 14px;">/</span>
-                <input type="text" id="reader-cert-year" inputmode="numeric" maxlength="4" class="modern-input" placeholder="2569" style="width: 74px; flex: 0 0 74px; padding: 5px 8px; font-size: 13px; text-align: center; margin: 0;" oninput="_onCertNumInputChange('reader', 'year')">
+          <div style="background: #F0FFF4; border: 1.5px solid #D8F3DC; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; text-align: left;">
+             <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px; align-items: end;">
+                <div style="min-width: 0;">
+                   <label style="display: block; font-size: 12px; font-weight: 700; color: #1B4332; margin-bottom: 4px; white-space: nowrap;">📅 ออกให้ ณ วันที่</label>
+                   <div style="position: relative; display: flex; align-items: center; overflow: hidden; max-width: 100%;">
+                      <input type="text" id="reader-date-display" class="modern-input" readonly placeholder="เลือกวันที่" style="width: 100%; box-sizing: border-box; font-size: 13px; padding: 7px 6px; height: 38px; border-radius: 11px; cursor: pointer; text-align: center; background: #fff; margin: 0;" onclick="_openCertDatePicker('reader')">
+                      <input type="date" id="reader-date" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; font-size: 16px; opacity: 0; cursor: pointer; z-index: 2;" onclick="_tryOpenNativeDateInput(this)" onchange="_onCertDateChange('reader', this.value)">
+                   </div>
+                </div>
+                <div style="min-width: 0;">
+                   <label style="display: block; font-size: 12px; font-weight: 700; color: #1B4332; margin-bottom: 4px; white-space: nowrap;">🔢 เลขที่เกียรติบัตร</label>
+                   <div style="display: flex; align-items: center; gap: 4px; height: 38px; box-sizing: border-box;">
+                      <input type="text" id="reader-cert-seq" inputmode="numeric" maxlength="8" class="modern-input" placeholder="0001" style="flex: 1; min-width: 0; padding: 7px 4px; height: 38px; border-radius: 11px; font-size: 13px; text-align: center; margin: 0; background: #fff;" oninput="_onCertNumInputChange('reader', 'seq')">
+                      <span style="font-weight: 700; color: #1B4332; font-size: 14px; flex-shrink: 0;">/</span>
+                      <input type="text" id="reader-cert-year" inputmode="numeric" maxlength="4" class="modern-input" placeholder="2569" style="width: 60px; flex: 0 0 60px; padding: 7px 4px; height: 38px; border-radius: 11px; font-size: 13px; text-align: center; margin: 0; background: #fff;" oninput="_onCertNumInputChange('reader', 'year')">
+                   </div>
+                </div>
              </div>
-             <div id="reader-cert-latest-info" style="font-size: 11px; color: #2D6A4F; margin-top: 4px; line-height: 1.35;">กำลังตรวจสอบเลขที่ล่าสุด...</div>
-          </div>
-
-          <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-             <span style="font-size: 12px; font-weight: 700; color: #1B4332; white-space: nowrap;">📅 ออกให้ ณ วันที่</span>
-             <div style="position: relative; flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden;">
-                <input type="text" id="reader-date-display" class="modern-input" readonly placeholder="วว/ดด/ปปปป (พ.ศ.)" style="width: 100%; box-sizing: border-box; font-size: 13px; padding: 6px 10px; cursor: pointer; text-align: center; background: #fff; margin: 0;" onclick="_openCertDatePicker('reader')">
-                <input type="date" id="reader-date" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;" onchange="_onCertDateChange('reader', this.value)">
-             </div>
+             <div id="reader-cert-latest-info" style="font-size: 11px; color: #2D6A4F; margin-top: 5px; line-height: 1.35;">กำลังตรวจสอบเลขที่ล่าสุด...</div>
           </div>
 
           <div style="margin-bottom: 8px;">
@@ -2471,25 +2478,25 @@
                 <input type="text" id="contest-level-text" class="modern-input" placeholder="ระบุระดับชั้นที่ต้องการแสดง (เช่น ประถมศึกษาปีที่ 4 / อนุบาล 2)" value="ประถมศึกษา" style="width: 100%; box-sizing: border-box; font-size: 13px; padding: 8px 12px; text-align: left;">
              </div>
 
-             <div style="margin-bottom: 10px;">
-                <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">📅 ออกให้ ณ วันที่ (วว/ดด/ปปปป พ.ศ.)</label>
-                <div style="position: relative; display: flex; align-items: center; overflow: hidden; max-width: 100%;">
-                   <input type="text" id="contest-date-display" class="modern-input" readonly placeholder="วว/ดด/ปปปป (พ.ศ.)" style="width: 100%; box-sizing: border-box; font-size: 13px; padding: 9px 12px; cursor: pointer; text-align: center; background: #fff;" onclick="openContestCalendar()">
-                   <input type="date" id="contest-date" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;" onchange="onContestDateChange(this.value)">
-                </div>
-             </div>
-
-             <div style="margin-bottom: 10px;">
-                <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">🔢 เลขที่เกียรติบัตร (เลขที่ xxxx/พ.ศ.)</label>
-                <div style="background: #F0FFF4; border: 1.5px solid #D8F3DC; border-radius: 12px; padding: 8px 10px;">
-                   <div style="display: flex; align-items: center; gap: 6px;">
-                      <span style="font-size: 12.5px; font-weight: 700; color: #1B4332; white-space: nowrap;">เลขที่</span>
-                      <input type="text" id="contest-cert-seq" inputmode="numeric" maxlength="8" class="modern-input" placeholder="0001" style="flex: 1; min-width: 0; padding: 7px 10px; font-size: 13px; text-align: center; margin: 0;" oninput="_onCertNumInputChange('contest', 'seq')">
-                      <span style="font-weight: 700; color: #1B4332; font-size: 15px;">/</span>
-                      <input type="text" id="contest-cert-year" inputmode="numeric" maxlength="4" class="modern-input" placeholder="2569" style="width: 82px; flex: 0 0 82px; padding: 7px 10px; font-size: 13px; text-align: center; margin: 0;" oninput="_onCertNumInputChange('contest', 'year')">
+             <div style="background: #F0FFF4; border: 1.5px solid #D8F3DC; border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; text-align: left;">
+                <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px; align-items: end;">
+                   <div style="min-width: 0;">
+                      <label style="display: block; font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 4px; white-space: nowrap;">📅 ออกให้ ณ วันที่</label>
+                      <div style="position: relative; display: flex; align-items: center; overflow: hidden; max-width: 100%;">
+                         <input type="text" id="contest-date-display" class="modern-input" readonly placeholder="เลือกวันที่" style="width: 100%; box-sizing: border-box; font-size: 13px; padding: 7px 6px; height: 38px; border-radius: 11px; cursor: pointer; text-align: center; background: #fff; margin: 0;" onclick="openContestCalendar()">
+                         <input type="date" id="contest-date" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; font-size: 16px; opacity: 0; cursor: pointer; z-index: 2;" onclick="_tryOpenNativeDateInput(this)" onchange="onContestDateChange(this.value)">
+                      </div>
                    </div>
-                   <div id="contest-cert-latest-info" style="font-size: 11px; color: #2D6A4F; margin-top: 4px; line-height: 1.35;">กำลังตรวจสอบเลขที่ล่าสุด...</div>
+                   <div style="min-width: 0;">
+                      <label style="display: block; font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 4px; white-space: nowrap;">🔢 เลขที่เกียรติบัตร</label>
+                      <div style="display: flex; align-items: center; gap: 4px; height: 38px; box-sizing: border-box;">
+                         <input type="text" id="contest-cert-seq" inputmode="numeric" maxlength="8" class="modern-input" placeholder="0001" style="flex: 1; min-width: 0; padding: 7px 4px; height: 38px; border-radius: 11px; font-size: 13px; text-align: center; margin: 0; background: #fff;" oninput="_onCertNumInputChange('contest', 'seq')">
+                         <span style="font-weight: 700; color: #1B4332; font-size: 14px; flex-shrink: 0;">/</span>
+                         <input type="text" id="contest-cert-year" inputmode="numeric" maxlength="4" class="modern-input" placeholder="2569" style="width: 60px; flex: 0 0 60px; padding: 7px 4px; height: 38px; border-radius: 11px; font-size: 13px; text-align: center; margin: 0; background: #fff;" oninput="_onCertNumInputChange('contest', 'year')">
+                      </div>
+                   </div>
                 </div>
+                <div id="contest-cert-latest-info" style="font-size: 11px; color: #2D6A4F; margin-top: 5px; line-height: 1.35;">กำลังตรวจสอบเลขที่ล่าสุด...</div>
              </div>
           </div>
 
@@ -9788,6 +9795,13 @@
       function closeContestCertModal() {
         const mEl = document.getElementById('contestCertModal');
         if (mEl) mEl.style.display = 'none';
+      }
+
+      function _tryOpenNativeDateInput(el) {
+        if (!el) return;
+        if (typeof el.showPicker === 'function') {
+          try { el.showPicker(); } catch (e) {}
+        }
       }
 
       function _openCertDatePicker(prefix) {
