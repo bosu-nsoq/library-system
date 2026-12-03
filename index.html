@@ -712,6 +712,21 @@
       .cert-corner-tr { top: 14px; right: 14px; border-width: 4px 4px 0 0; }
       .cert-corner-bl { bottom: 14px; left: 14px; border-width: 0 0 4px 4px; }
       .cert-corner-br { bottom: 14px; right: 14px; border-width: 0 3px 3px 0; }
+      .cert-number-badge {
+        position: absolute;
+        top: 22px;
+        right: 28px;
+        font-size: 16.5px;
+        font-weight: 700;
+        color: #1B4332;
+        line-height: 1.3;
+        text-align: right;
+        white-space: nowrap;
+        z-index: 4;
+      }
+      .cert-sheet.bg-royal-gold .cert-number-badge { color: #78350F; }
+      .cert-sheet.bg-navy-gold .cert-number-badge { color: #1E3A8A; }
+      .cert-sheet.bg-rose-cream .cert-number-badge { color: #831843; }
       .cert-header-wrap {
         display: flex;
         flex-direction: column;
@@ -2356,6 +2371,16 @@
              </button>
           </div>
 
+          <div style="background: #F0FFF4; border: 1.5px solid #D8F3DC; border-radius: 12px; padding: 7px 10px; margin-bottom: 8px; text-align: left;">
+             <div style="display: flex; align-items: center; gap: 6px;">
+                <span style="font-size: 12px; font-weight: 700; color: #1B4332; white-space: nowrap;">🔢 เลขที่</span>
+                <input type="text" id="reader-cert-seq" inputmode="numeric" maxlength="8" class="modern-input" placeholder="0001" style="flex: 1; min-width: 0; padding: 5px 8px; font-size: 13px; text-align: center; margin: 0;" oninput="_onCertNumInputChange('reader', 'seq')">
+                <span style="font-weight: 700; color: #1B4332; font-size: 14px;">/</span>
+                <input type="text" id="reader-cert-year" inputmode="numeric" maxlength="4" class="modern-input" placeholder="2569" style="width: 74px; flex: 0 0 74px; padding: 5px 8px; font-size: 13px; text-align: center; margin: 0;" oninput="_onCertNumInputChange('reader', 'year')">
+             </div>
+             <div id="reader-cert-latest-info" style="font-size: 11px; color: #2D6A4F; margin-top: 4px; line-height: 1.35;">กำลังตรวจสอบเลขที่ล่าสุด...</div>
+          </div>
+
           <div style="margin-bottom: 8px;">
              <input type="text" id="reader-cert-search-input" class="modern-input" style="padding: 8px 12px; font-size: 13px;" placeholder="🔍 ค้นหาชื่อ หรือ รหัสนักเรียน..." oninput="filterReaderCertStudents()">
           </div>
@@ -2402,7 +2427,7 @@
                    <label style="font-size: 12.5px; font-weight: 700; color: var(--text-main);">👤 ชื่อผู้ได้รับเกียรติบัตร</label>
                    <button type="button" style="border: none; background: #D8F3DC; color: #1B4332; font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 10px; cursor: pointer; flex-shrink: 0;" onclick="toggleContestStudentPicker()">👥 เลือกจากรายชื่อ</button>
                 </div>
-                <input type="text" id="contest-student-name" class="modern-input" placeholder="พิมพ์ชื่อ-นามสกุล (หรือคั่นด้วย , หากหลายคน)" style="width: 100%; box-sizing: border-box; font-size: 13.5px; padding: 9px 12px; text-align: left;">
+                <input type="text" id="contest-student-name" class="modern-input" placeholder="พิมพ์ชื่อ-นามสกุล (หรือคั่นด้วย , หากหลายคน)" style="width: 100%; box-sizing: border-box; font-size: 13.5px; padding: 9px 12px; text-align: left;" oninput="_updateCertNumberInfoText('contest')">
                 <div id="contest-student-picker-box" style="display: none; margin-top: 6px; background: #F8FAFC; border: 1.5px solid #D8F3DC; border-radius: 12px; padding: 8px; max-width: 100%; overflow-x: hidden; box-sizing: border-box;">
                    <input type="text" id="contest-student-search" class="modern-input" placeholder="🔍 ค้นหาชื่อนักเรียน..." oninput="filterContestPickStudents()" style="width: 100%; box-sizing: border-box; font-size: 12px; padding: 6px 10px; margin-bottom: 6px; text-align: left;">
                    <div id="contest-student-pick-list" style="max-height: 150px; overflow-y: auto; overflow-x: hidden;"></div>
@@ -2443,6 +2468,19 @@
                 <div style="position: relative; display: flex; align-items: center; overflow: hidden; max-width: 100%;">
                    <input type="text" id="contest-date-display" class="modern-input" readonly placeholder="วว/ดด/ปปปป (พ.ศ.)" style="width: 100%; box-sizing: border-box; font-size: 13px; padding: 9px 12px; cursor: pointer; text-align: center; background: #fff;" onclick="openContestCalendar()">
                    <input type="date" id="contest-date" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;" onchange="onContestDateChange(this.value)">
+                </div>
+             </div>
+
+             <div style="margin-bottom: 10px;">
+                <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">🔢 เลขที่เกียรติบัตร (เลขที่ xxxx/พ.ศ.)</label>
+                <div style="background: #F0FFF4; border: 1.5px solid #D8F3DC; border-radius: 12px; padding: 8px 10px;">
+                   <div style="display: flex; align-items: center; gap: 6px;">
+                      <span style="font-size: 12.5px; font-weight: 700; color: #1B4332; white-space: nowrap;">เลขที่</span>
+                      <input type="text" id="contest-cert-seq" inputmode="numeric" maxlength="8" class="modern-input" placeholder="0001" style="flex: 1; min-width: 0; padding: 7px 10px; font-size: 13px; text-align: center; margin: 0;" oninput="_onCertNumInputChange('contest', 'seq')">
+                      <span style="font-weight: 700; color: #1B4332; font-size: 15px;">/</span>
+                      <input type="text" id="contest-cert-year" inputmode="numeric" maxlength="4" class="modern-input" placeholder="2569" style="width: 82px; flex: 0 0 82px; padding: 7px 10px; font-size: 13px; text-align: center; margin: 0;" oninput="_onCertNumInputChange('contest', 'year')">
+                   </div>
+                   <div id="contest-cert-latest-info" style="font-size: 11px; color: #2D6A4F; margin-top: 4px; line-height: 1.35;">กำลังตรวจสอบเลขที่ล่าสุด...</div>
                 </div>
              </div>
           </div>
@@ -8858,7 +8896,10 @@
 
               if (dest === 'device') {
                 if (sIdx === sheets.length - 1) hideLoadingPopup();
-                await _saveBlobToDevice(pngBlob, pngDataUrl, fileName, 'image/png', isIOS, sIdx === sheets.length - 1);
+                const savedOk = await _saveBlobToDevice(pngBlob, pngDataUrl, fileName, 'image/png', isIOS, sIdx === sheets.length - 1);
+                if (isCert && savedOk && sIdx === sheets.length - 1) {
+                  _commitCurrentCertNumberUsage();
+                }
               } else {
                 await _uploadReportFileToDrive('image', pngDataUrl, meta, loader);
               }
@@ -8886,7 +8927,10 @@
               const pdfBlob = pdf.output('blob');
               const pdfDataUri = pdf.output('datauristring');
               hideLoadingPopup();
-              await _saveBlobToDevice(pdfBlob, pdfDataUri, fileName, 'application/pdf', isIOS, true);
+              const savedOk = await _saveBlobToDevice(pdfBlob, pdfDataUri, fileName, 'application/pdf', isIOS, true);
+              if (isCert && savedOk) {
+                _commitCurrentCertNumberUsage();
+              }
             } else {
               const pdfBase64 = pdf.output('datauristring');
               await _uploadReportFileToDrive('pdf', pdfBase64, meta, loader);
@@ -8912,11 +8956,11 @@
             if (shouldNotifyAndRestore) {
               cuteAlert('', 'บันทึกสำเร็จ', '✅').then(_restoreSaveOptionReturnModal);
             }
-            return;
+            return true;
           } catch (shareErr) {
             if (shareErr && shareErr.name === 'AbortError') {
               if (shouldNotifyAndRestore) _restoreSaveOptionReturnModal();
-              return;
+              return false;
             }
           }
         }
@@ -8944,7 +8988,7 @@
           }
           _hideOtherOverlaysExcept('iosSaveFallbackModal');
           fallbackModal.style.display = 'flex';
-          return;
+          return true;
         }
 
         // 3. บน PC / Android: ดาวน์โหลดไฟล์ลงเครื่องอัตโนมัติทันที
@@ -8959,6 +9003,7 @@
         if (shouldNotifyAndRestore) {
           cuteAlert('', 'บันทึกสำเร็จ', '✅').then(_restoreSaveOptionReturnModal);
         }
+        return true;
       }
 
       // ☁️ อัปโหลดไฟล์รูปภาพ/PDF ขึ้น Google Drive
@@ -8978,6 +9023,7 @@
           .withSuccessHandler(function(res) {
             hideLoadingPopup();
             if (res && res.status === 'success') {
+              if (isCert) _commitCurrentCertNumberUsage();
               cuteAlert('', 'บันทึกสำเร็จ', '✅').then(_restoreSaveOptionReturnModal);
             } else {
               cuteAlert((res && res.msg) ? res.msg : 'ไม่สามารถบันทึกลง Google Drive ได้ครับ', 'เกิดข้อผิดพลาด', '❌').then(_restoreSaveOptionReturnModal);
@@ -9374,6 +9420,193 @@
         );
       }
 
+      let cachedCertNumberState = null;
+
+      function _getCurrentThaiYearBE() {
+        return String(new Date().getFullYear() + 543);
+      }
+
+      function _getCertBatchCountForPrefix(prefix) {
+        if (prefix === 'reader') {
+          return Math.max(0, (typeof readerCertSelectedIds !== 'undefined' && readerCertSelectedIds) ? readerCertSelectedIds.size : 0);
+        }
+        const rawNames = (document.getElementById('contest-student-name')?.value || '').trim();
+        return rawNames ? rawNames.split(',').map(n => n.trim()).filter(Boolean).length : 0;
+      }
+
+      function _updateCertNumberInfoText(prefix) {
+        const infoEl = document.getElementById(prefix + '-cert-latest-info');
+        const seqEl = document.getElementById(prefix + '-cert-seq');
+        const yearEl = document.getElementById(prefix + '-cert-year');
+        if (!infoEl) return;
+
+        const yearVal = (yearEl && yearEl.value.trim()) ? yearEl.value.trim() : _getCurrentThaiYearBE();
+        const state = cachedCertNumberState;
+        const yearEntry = (state && state.byYear && state.byYear[yearVal]) ? state.byYear[yearVal] : null;
+        const latestEntry = yearEntry || (state && state.latest ? state.latest : null);
+
+        let html = latestEntry
+          ? `📌 เลขล่าสุดที่ใช้งาน: <b>${_escReportHtml(latestEntry.fullText || ('เลขที่ ' + latestEntry.lastNumberFormatted + '/' + latestEntry.yearBE))}</b>`
+          : `📌 ยังไม่มีประวัติเลขที่ในระบบ (เริ่มที่ <b>0001/${_escReportHtml(yearVal)}</b>)`;
+
+        const cnt = _getCertBatchCountForPrefix(prefix);
+        const rawDigits = (seqEl ? seqEl.value : '').replace(/[^\d]/g, '');
+        if (cnt > 1 && rawDigits) {
+          const startNum = Math.max(1, parseInt(rawDigits, 10) || 1);
+          const padW = Math.max(4, rawDigits.length);
+          const firstFmt = String(startNum).padStart(padW, '0');
+          const lastFmt = String(startNum + cnt - 1).padStart(padW, '0');
+          html += ` <span style="color:#0284C7; font-weight:700;">(รัน ${cnt} ใบ: ${firstFmt}-${lastFmt}/${_escReportHtml(yearVal)})</span>`;
+        }
+        infoEl.innerHTML = html;
+      }
+
+      function _applyCertNumberStateToModal(prefix, state, forceOverwrite) {
+        const seqEl = document.getElementById(prefix + '-cert-seq');
+        const yearEl = document.getElementById(prefix + '-cert-year');
+        const curYear = (state && state.currentYearBE) ? String(state.currentYearBE) : _getCurrentThaiYearBE();
+        if (yearEl && (forceOverwrite || !yearEl.value.trim()) && (!yearEl.dataset.userEdited)) {
+          yearEl.value = curYear;
+        }
+        const activeYear = (yearEl && yearEl.value.trim()) ? yearEl.value.trim() : curYear;
+        const entry = (state && state.byYear && state.byYear[activeYear]) ? state.byYear[activeYear] : null;
+        if (seqEl && (forceOverwrite || !seqEl.dataset.userEdited)) {
+          if (entry && Number(entry.lastNumber) > 0) {
+            const nextNum = Number(entry.lastNumber) + 1;
+            const padW = Math.max(4, Number(entry.padWidth) || 4);
+            seqEl.value = String(nextNum).padStart(padW, '0');
+          } else {
+            seqEl.value = '0001';
+          }
+        }
+        _updateCertNumberInfoText(prefix);
+      }
+
+      function _onCertNumInputChange(prefix, fieldKind) {
+        const seqEl = document.getElementById(prefix + '-cert-seq');
+        const yearEl = document.getElementById(prefix + '-cert-year');
+        if (fieldKind === 'seq' && seqEl) {
+          seqEl.value = seqEl.value.replace(/[^\d]/g, '');
+          seqEl.dataset.userEdited = '1';
+        } else if (fieldKind === 'year' && yearEl) {
+          yearEl.value = yearEl.value.replace(/[^\d]/g, '');
+          yearEl.dataset.userEdited = '1';
+          if (cachedCertNumberState && seqEl && !seqEl.dataset.userEdited) {
+            _applyCertNumberStateToModal(prefix, cachedCertNumberState, false);
+            return;
+          }
+        }
+        _updateCertNumberInfoText(prefix);
+      }
+
+      function _loadCertNumberStateForModal(prefix) {
+        const seqEl = document.getElementById(prefix + '-cert-seq');
+        const yearEl = document.getElementById(prefix + '-cert-year');
+        if (seqEl) delete seqEl.dataset.userEdited;
+        if (yearEl && prefix !== 'contest') delete yearEl.dataset.userEdited;
+
+        const lsState = (typeof _lsReadCache === 'function') ? _lsReadCache('cert_number_state') : null;
+        if (lsState && lsState.status === 'success') {
+          cachedCertNumberState = lsState;
+        }
+        if (cachedCertNumberState && cachedCertNumberState.status === 'success') {
+          _applyCertNumberStateToModal(prefix, cachedCertNumberState, true);
+        } else {
+          _applyCertNumberStateToModal(prefix, null, true);
+        }
+
+        const applyFresh = function(res) {
+          if (res && res.status === 'success') {
+            cachedCertNumberState = res;
+            if (typeof _lsWriteCache === 'function') _lsWriteCache('cert_number_state', res);
+            _applyCertNumberStateToModal(prefix, res, false);
+          }
+        };
+
+        if (typeof _fetchFastOrRpc === 'function') {
+          _fetchFastOrRpc(
+            'cert_number_state',
+            function(onOk, onErr) {
+              google.script.run.withSuccessHandler(onOk).withFailureHandler(onErr).getLatestCertificateNumber();
+            },
+            applyFresh,
+            function() { _updateCertNumberInfoText(prefix); }
+          );
+        } else {
+          google.script.run.withSuccessHandler(applyFresh).getLatestCertificateNumber();
+        }
+      }
+
+      function _resolveCertBatchNumbers(prefix, count) {
+        const total = Math.max(1, parseInt(count, 10) || 1);
+        const seqEl = document.getElementById(prefix + '-cert-seq');
+        const yearEl = document.getElementById(prefix + '-cert-year');
+        const rawDigits = (seqEl ? seqEl.value : '').replace(/[^\d]/g, '').trim();
+        const yearBE = (yearEl ? yearEl.value : '').replace(/[^\d]/g, '').trim() || _getCurrentThaiYearBE();
+        if (!rawDigits) {
+          return { enabled: false, list: Array(total).fill('') };
+        }
+        const startNum = Math.max(1, parseInt(rawDigits, 10) || 1);
+        const padWidth = Math.max(4, rawDigits.length);
+        const list = [];
+        for (let i = 0; i < total; i++) {
+          const seqFmt = String(startNum + i).padStart(padWidth, '0');
+          list.push('เลขที่ ' + seqFmt + '/' + yearBE);
+        }
+        return {
+          enabled: true,
+          startNum: startNum,
+          endNum: startNum + total - 1,
+          padWidth: padWidth,
+          yearBE: yearBE,
+          lastFormattedText: list[list.length - 1],
+          list: list
+        };
+      }
+
+      function _commitCurrentCertNumberUsage() {
+        if (!currentCertMeta || !currentCertMeta.isCertificate || currentCertMeta.certNumberRecorded) return;
+        const batch = currentCertMeta.certNumberBatch;
+        if (!batch || !batch.enabled) return;
+        currentCertMeta.certNumberRecorded = true;
+        if (typeof _markLocalMutation === 'function') _markLocalMutation();
+
+        const lastFmt = String(batch.endNum).padStart(Math.max(4, batch.padWidth || 4), '0');
+        const nextByYear = Object.assign({}, (cachedCertNumberState && cachedCertNumberState.byYear) || {});
+        const entry = {
+          yearBE: batch.yearBE,
+          lastNumber: batch.endNum,
+          lastNumberFormatted: lastFmt,
+          padWidth: Math.max(4, batch.padWidth || 4),
+          fullText: batch.lastFormattedText,
+          certType: currentCertMeta.certTypeLabel || 'เกียรติบัตร',
+          count: batch.list.length
+        };
+        nextByYear[batch.yearBE] = entry;
+        cachedCertNumberState = {
+          status: 'success',
+          currentYearBE: _getCurrentThaiYearBE(),
+          latest: entry,
+          byYear: nextByYear
+        };
+        if (typeof _lsWriteCache === 'function') _lsWriteCache('cert_number_state', cachedCertNumberState);
+
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (res && res.status === 'success') {
+              cachedCertNumberState = res;
+              if (typeof _lsWriteCache === 'function') _lsWriteCache('cert_number_state', res);
+            }
+          })
+          .saveCertificateNumberUsage({
+            yearBE: batch.yearBE,
+            lastNumber: batch.endNum,
+            padWidth: batch.padWidth,
+            certType: currentCertMeta.certTypeLabel || 'เกียรติบัตร',
+            count: batch.list.length
+          });
+      }
+
       function openReaderCertBuilderModal() {
         _updateCertBgLabels();
         const modal = document.getElementById('readerCertModal');
@@ -9382,6 +9615,7 @@
         if (gEl) gEl.value = 'all';
         if (sEl) sEl.value = '';
         if (modal) modal.style.display = 'none';
+        _loadCertNumberStateForModal('reader');
 
         _ensureCertStudentsLoaded(function(list) {
           const gradeSelect = document.getElementById('reader-cert-grade-filter');
@@ -9482,6 +9716,7 @@
           const checkedCbs = document.querySelectorAll('.reader-cert-cb:checked');
           allCb.checked = cbs.length > 0 && cbs.length === checkedCbs.length;
         }
+        _updateCertNumberInfoText('reader');
       }
 
       function generateReaderCertsFromBuilder() {
@@ -9490,8 +9725,9 @@
           cuteAlert('กรุณาติ๊กเลือกรายชื่อนักเรียนอย่างน้อย 1 คนครับ', 'ยังไม่ได้เลือกรายชื่อ', '🌟');
           return;
         }
+        const certBatch = _resolveCertBatchNumbers('reader', selected.length);
         closeReaderCertBuilderModal();
-        openBestReaderCerts(selected);
+        openBestReaderCerts(selected, { certNumberBatch: certBatch });
       }
 
       // 🏅 ตัวสร้างเกียรติบัตรการประกวด
@@ -9539,7 +9775,10 @@
         if (dateEl && !dateEl.value) {
           dateEl.value = `${yCE}-${m}-${d}`;
         }
+        const contestYearEl = document.getElementById('contest-cert-year');
+        if (contestYearEl) delete contestYearEl.dataset.userEdited;
         if (dateEl) onContestDateChange(dateEl.value);
+        _loadCertNumberStateForModal('contest');
 
         _hideOtherOverlaysExcept('contestCertModal');
         const mEl = document.getElementById('contestCertModal');
@@ -9570,6 +9809,13 @@
         if (parts.length === 3) {
           const yBE = parseInt(parts[0], 10) > 2400 ? parseInt(parts[0], 10) : parseInt(parts[0], 10) + 543;
           disp.value = `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${yBE}`;
+          const yearEl = document.getElementById('contest-cert-year');
+          if (yearEl && !yearEl.dataset.userEdited) {
+            yearEl.value = String(yBE);
+            if (typeof _applyCertNumberStateToModal === 'function') {
+              _applyCertNumberStateToModal('contest', cachedCertNumberState, false);
+            }
+          }
         }
       }
 
@@ -9632,6 +9878,7 @@
           else if (g.startsWith('ม') || g.includes('มัธยม')) levelEl.value = 'มัธยมศึกษา';
           if (levelTxt) levelTxt.value = _formatFullThaiGrade(g) || levelEl.value;
         }
+        _updateCertNumberInfoText('contest');
       }
 
       function _formatIsoToThaiFullDate(isoVal) {
@@ -9676,6 +9923,7 @@
         const logoSrc = cachedReportAssets.logo || getSchoolLogoUrl();
         const isSingle = names.length === 1;
         const safeContestFile = contestTitle.replace(/[\\/:*?"<>|]/g, '_');
+        const certBatch = _resolveCertBatchNumbers('contest', names.length);
 
         currentCertMeta = {
           studentId: '',
@@ -9689,7 +9937,10 @@
             ? `เกียรติบัตร_${safeContestFile}_${names[0].replace(/[\\/:*?"<>|]/g, '_')}`
             : `เกียรติบัตร_${safeContestFile}_${names.length}คน`,
           isCertificate: true,
-          count: names.length
+          count: names.length,
+          certTypeLabel: 'เกียรติบัตรการประกวด',
+          certNumberBatch: certBatch,
+          certNumberRecorded: false
         };
 
         let allHtml = '';
@@ -9698,7 +9949,8 @@
             certType: 'contest',
             contestTitle: contestTitle,
             level: level,
-            award: award
+            award: award,
+            certNumberText: certBatch.list[idx] || ''
           });
         });
 
@@ -9760,6 +10012,9 @@
              <div class="cert-award-badge">🏆 ยอดนักอ่าน 🏆</div>`;
 
         const sealTitle = isContest ? (opts.award || 'ผู้ชนะการประกวด') : 'ยอดนักอ่าน';
+        const certNumHtml = opts.certNumberText
+          ? `<div class="cert-number-badge">${_escReportHtml(opts.certNumberText)}</div>`
+          : '';
 
         return `
           <div class="cert-sheet ${bgClass}" ${isFirst ? 'id="active-cert-sheet"' : ''} style="margin-bottom: 18px;">
@@ -9772,6 +10027,7 @@
                 <div class="cert-corner-tr"></div>
                 <div class="cert-corner-bl"></div>
                 <div class="cert-corner-br"></div>
+                ${certNumHtml}
 
                 <div class="cert-header-wrap">
                   <img src="${logoSrc}" crossorigin="anonymous" alt="ตรา${_escReportHtml(getSchoolName())}" class="cert-logo-img">
@@ -9802,7 +10058,7 @@
         openBestReaderCerts([{ id: studentId, name: studentName, grade: studentGrade }]);
       }
 
-      function openBestReaderCerts(studentList) {
+      function openBestReaderCerts(studentList, certOpts) {
         if (!studentList || studentList.length === 0) return;
         preloadOfficialReportAssets();
 
@@ -9815,6 +10071,7 @@
         const firstStudent = studentList[0];
         const firstClean = String(firstStudent.name || 'นักเรียน').trim();
         const isSingle = studentList.length === 1;
+        const certBatch = (certOpts && certOpts.certNumberBatch) ? certOpts.certNumberBatch : _resolveCertBatchNumbers('reader', studentList.length);
 
         currentCertMeta = {
           studentId: isSingle ? (firstStudent.id || '') : '',
@@ -9825,13 +10082,19 @@
             ? ('เกียรติบัตรยอดนักอ่าน_' + firstClean.replace(/[\\/:*?"<>|]/g, '_'))
             : (`เกียรติบัตรยอดนักอ่าน_${studentList.length}คน`),
           isCertificate: true,
-          count: studentList.length
+          count: studentList.length,
+          certTypeLabel: 'เกียรติบัตรยอดนักอ่าน',
+          certNumberBatch: certBatch,
+          certNumberRecorded: false
         };
 
         const logoSrc = cachedReportAssets.logo || getSchoolLogoUrl();
         let allHtml = '';
         studentList.forEach((st, idx) => {
-          allHtml += _buildCertSheetHtml(st.name, st.grade, thaiDateText, logoSrc, idx === 0, { certType: 'reader' });
+          allHtml += _buildCertSheetHtml(st.name, st.grade, thaiDateText, logoSrc, idx === 0, {
+            certType: 'reader',
+            certNumberText: certBatch.list[idx] || ''
+          });
         });
 
         const mount = document.getElementById('certSheetMount');
@@ -9871,6 +10134,7 @@
         const mount = document.getElementById('certSheetMount');
         const printContainer = document.getElementById('print-only-report-container');
         if (!mount) return;
+        _commitCurrentCertNumberUsage();
 
         // 1. เปิดหน้าต่างพิมพ์แนวนอนแยกต่างหาก (เสถียรที่สุดทั้ง PC / มือถือ / GAS iframe)
         const win = window.open('', '_blank');
@@ -9897,6 +10161,10 @@
             + '.cert-corner-tr { top: 14px; right: 14px; border-width: 4px 4px 0 0; }'
             + '.cert-corner-bl { bottom: 14px; left: 14px; border-width: 0 0 4px 4px; }'
             + '.cert-corner-br { bottom: 14px; right: 14px; border-width: 0 3px 3px 0; }'
+            + '.cert-number-badge { position: absolute; top: 22px; right: 28px; font-size: 16.5px; font-weight: 700; color: #1B4332; line-height: 1.3; text-align: right; white-space: nowrap; z-index: 4; }'
+            + '.cert-sheet.bg-royal-gold .cert-number-badge { color: #78350F; }'
+            + '.cert-sheet.bg-navy-gold .cert-number-badge { color: #1E3A8A; }'
+            + '.cert-sheet.bg-rose-cream .cert-number-badge { color: #831843; }'
             + '.cert-header-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 4px; }'
             + '.cert-logo-img { height: 82px; width: auto; object-fit: contain; margin-bottom: 2px; }'
             + '.cert-school-title { font-size: 27px; font-weight: 700; color: #1B4332; letter-spacing: 0.4px; line-height: 1.25; }'
