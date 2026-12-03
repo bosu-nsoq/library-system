@@ -3031,7 +3031,7 @@
           const raw = snap.data();
           if (!raw || !raw.json) return null;
           const updatedAt = Number(raw.updatedAt || 0);
-          if (_fsLastMutationAt > 0 && updatedAt < (_fsLastMutationAt - 15000)) return null;
+          if (_fsLastMutationAt > 0 && (Date.now() - _fsLastMutationAt) < 15000 && updatedAt < (_fsLastMutationAt - 2000)) return null;
           return { data: JSON.parse(raw.json), updatedAt: updatedAt };
         } catch (e) {
           return null;
@@ -3146,7 +3146,8 @@
           if (summary.schoolSettings) applySchoolConfig(summary.schoolSettings);
           if (typeof renderGuestHomeData === 'function') renderGuestHomeData(summary);
         });
-        fsSubscribeCacheDoc('full_data_books', function(booksMap) {
+        fsSubscribeCacheDoc('full_data_books', function(booksMap, updatedAt) {
+          if (_fsLastMutationAt > 0 && (Date.now() - _fsLastMutationAt) < 15000 && Number(updatedAt || 0) < (_fsLastMutationAt - 2000)) return;
           if (booksMap && localDB && localDB.loaded) {
             localDB.books = booksMap;
             if (typeof dataCache !== 'undefined') dataCache.book = {};
@@ -3176,14 +3177,9 @@
 
       // ⚡ ฟังก์ชันซิงก์ฐานข้อมูลทั้งหมดมาเก็บในเครื่อง เพื่อความเร็วสูงสุดระดับ 0.01 วินาที
 
-      function syncLibraryData(onDone) {
+      function syncLibraryData(onDone, forceBackend) {
 
-        _loadFullDataFromFirestore().then(function(fsData) {
-          if (fsData) {
-            _applyFullLibraryDataObj(fsData);
-            if (onDone) onDone();
-            return;
-          }
+        const fetchFromBackend = function() {
           google.script.run
             .withFailureHandler(function() {
               if (onDone) onDone();
@@ -3191,7 +3187,21 @@
             .withSuccessHandler(function(data) {
               _applyFullLibraryDataObj(data);
               if (onDone) onDone();
-            }).getFullLibraryData();
+            }).getFullLibraryData(!!forceBackend);
+        };
+
+        if (forceBackend) {
+          fetchFromBackend();
+          return;
+        }
+
+        _loadFullDataFromFirestore().then(function(fsData) {
+          if (fsData) {
+            _applyFullLibraryDataObj(fsData);
+            if (onDone) onDone();
+            return;
+          }
+          fetchFromBackend();
         });
 
       }
@@ -4396,6 +4406,19 @@
 
 
 
+      function _lookupLocalBook(bid) {
+        const key = String(bid || '').trim();
+        if (!key) return null;
+        if (localDB.books && localDB.books[key]) return localDB.books[key];
+        if (typeof dataCache !== 'undefined' && dataCache.book && dataCache.book[key]) return dataCache.book[key];
+        if (/^0+\d+$/.test(key)) {
+          const stripped = key.replace(/^0+/, '');
+          if (localDB.books && localDB.books[stripped]) return localDB.books[stripped];
+          if (typeof dataCache !== 'undefined' && dataCache.book && dataCache.book[stripped]) return dataCache.book[stripped];
+        }
+        return null;
+      }
+
       function validateAndSearch(input, mode) {
 
         if (searchTimeout) clearTimeout(searchTimeout);
@@ -4474,17 +4497,11 @@
 
               // ⚡ ตรวจสอบจากหน่วยความจำเครื่องทันที (0.001 วินาที)
 
-              if (localDB.books && localDB.books[bid]) {
+              const localHit = _lookupLocalBook(bid);
 
-                 displayBookInfo(localDB.books[bid]);
+              if (localHit) {
 
-                 return;
-
-              }
-
-              if (dataCache.book[bid]) {
-
-                 displayBookInfo(dataCache.book[bid]);
+                 displayBookInfo(localHit);
 
                  return;
 
@@ -4696,7 +4713,7 @@
 
 
         // ⚡ ถ้ามีใน localDB หรือ dataCache ดึงขึ้นมาทันทีใน 0.001 วินาที!
-        const cachedBook = (localDB.books && localDB.books[bid]) || (dataCache.book && dataCache.book[bid]);
+        const cachedBook = _lookupLocalBook(bid);
 
         if (cachedBook) {
 
@@ -5314,6 +5331,73 @@
 
             if(res.includes("success")) {
 
+                // ⚡ อัปเดตข้อมูลหนังสือใหม่ลง localDB ทันที เพื่อให้สแกนใช้งานต่อได้ทันทีโดยไม่ต้องรอซิงก์
+                if (!localDB.books) localDB.books = {};
+                const prevBook = localDB.books[id];
+                if (prevBook) {
+                  const prevTotal = Math.max(1, Number(prevBook.totalQty) || 1);
+                  const prevAvail = (prevBook.available !== undefined && prevBook.available !== null)
+                    ? Math.max(0, Number(prevBook.available))
+                    : prevTotal;
+                  const newTotal = prevTotal + qty;
+                  const newAvail = prevAvail + qty;
+                  const prevCopies = Array.isArray(prevBook.copies) ? prevBook.copies.slice() : [];
+                  if (prevTotal === 1 && prevCopies.length === 0) {
+                    const isSingleBorrowed = prevAvail === 0;
+                    prevCopies.push({
+                      copyNum: 1,
+                      borrower: isSingleBorrowed ? (prevBook.borrowerName || 'ผู้ยืม') : '',
+                      isAvailable: !isSingleBorrowed,
+                      text: isSingleBorrowed ? `เล่มที่ 1: อยู่ที่ ${prevBook.borrowerName || 'ผู้ยืม'}` : 'เล่มที่ 1: ว่าง'
+                    });
+                  }
+                  for (let k = prevCopies.length + 1; k <= newTotal; k++) {
+                    prevCopies.push({ copyNum: k, borrower: '', isAvailable: true, text: `เล่มที่ ${k}: ว่าง` });
+                  }
+                  localDB.books[id] = {
+                    name: prevBook.name || name,
+                    author: prevBook.author || author || '-',
+                    category: prevBook.category || category || 'ทั่วไป',
+                    status: newAvail > 0 ? `ว่าง จำนวน ${newAvail} เล่ม` : 'ถูกยืม (ว่าง 0 เล่ม)',
+                    available: newAvail,
+                    totalQty: newTotal,
+                    copies: prevCopies,
+                    borrowerName: prevBook.borrowerName || '',
+                    borrowDays: prevBook.borrowDays || 0,
+                    borrowDaysText: prevBook.borrowDaysText || ''
+                  };
+                } else {
+                  const newCopies = [];
+                  if (qty > 1) {
+                    for (let k = 1; k <= qty; k++) {
+                      newCopies.push({ copyNum: k, borrower: '', isAvailable: true, text: `เล่มที่ ${k}: ว่าง` });
+                    }
+                  }
+                  localDB.books[id] = {
+                    name: name,
+                    author: author || '-',
+                    category: category || 'ทั่วไป',
+                    status: `ว่าง จำนวน ${qty} เล่ม`,
+                    available: qty,
+                    totalQty: qty,
+                    copies: newCopies,
+                    borrowerName: '',
+                    borrowDays: 0,
+                    borrowDaysText: ''
+                  };
+                }
+                if (typeof dataCache !== 'undefined' && dataCache.book) {
+                  delete dataCache.book[id];
+                  if (/^0+\d+$/.test(id)) delete dataCache.book[id.replace(/^0+/, '')];
+                }
+                _lsWriteCache('full_data', {
+                  students: localDB.students,
+                  books: localDB.books,
+                  rewards: localDB.rewards,
+                  redeemedThisMonthByStudent: localDB.redeemedThisMonthByStudent
+                });
+                if (typeof _populateBookCategoryDropdowns === 'function') _populateBookCategoryDropdowns();
+
                 document.getElementById('n-bid').value=""; 
 
                 document.getElementById('n-name').value=""; 
@@ -5332,7 +5416,7 @@
                 document.getElementById('n-qty').value="1";
 
                 _markLocalMutation();
-                syncLibraryData(); // อัปเดตหนังสือใหม่เข้าฐานข้อมูลในเครื่อง
+                syncLibraryData(null, true); // ดึงข้อมูลล่าสุดจาก Google Sheets เข้าฐานข้อมูลในเครื่อง
 
             }
 
@@ -8086,13 +8170,15 @@
 
           stopCamera(); // ✅ สแกน 1 เล่มแล้วปิดกล้องสแกนทันที หากต้องการสแกนเล่มอื่น ค่อยให้ผู้ใช้กดปุ่มเองทีหลัง
 
+          const cleanScannedText = String(decodedText || '').trim();
+
 
 
           if (currentScanId === 'bid') {
 
-              document.getElementById('bid').value = decodedText;
+              document.getElementById('bid').value = cleanScannedText;
 
-              addCurrentBookToQueue(decodedText);
+              addCurrentBookToQueue(cleanScannedText);
 
               return;
 
@@ -8102,19 +8188,19 @@
 
           if (currentScanMode === 'add') {
 
-              document.getElementById(currentScanId).value = decodedText;
+              document.getElementById(currentScanId).value = cleanScannedText;
 
               document.getElementById('n-name').focus();
 
           } else if (currentScanMode === 'redeem' || currentScanId.includes('r-sid')) {
 
-              document.getElementById(currentScanId).value = decodedText;
+              document.getElementById(currentScanId).value = cleanScannedText;
 
               checkScore(document.getElementById(currentScanId));
 
           } else {
 
-              document.getElementById(currentScanId).value = decodedText;
+              document.getElementById(currentScanId).value = cleanScannedText;
 
               validateAndSearch(document.getElementById(currentScanId), currentScanMode); 
 
