@@ -3213,10 +3213,13 @@
             if (typeof _populateBookCategoryDropdowns === 'function') _populateBookCategoryDropdowns();
           }
         });
-        fsSubscribeCacheDoc('full_data_students', function(studentsMap) {
+        fsSubscribeCacheDoc('full_data_students', function(studentsMap, updatedAt) {
+          if (_fsLastMutationAt > 0 && (Date.now() - _fsLastMutationAt) < 15000 && Number(updatedAt || 0) < (_fsLastMutationAt - 2000)) return;
           if (studentsMap && localDB && localDB.loaded) {
             localDB.students = studentsMap;
             if (typeof dataCache !== 'undefined') dataCache.student = {};
+            if (typeof _persistLocalStudentScoreCache === 'function') _persistLocalStudentScoreCache();
+            if (typeof _refreshVisibleStudentScoreUi === 'function') _refreshVisibleStudentScoreUi();
           }
         });
         fsSubscribeCacheDoc('full_data_meta', function(meta) {
@@ -3252,12 +3255,99 @@
           if (fsData) {
             _applyFullLibraryDataObj(fsData);
             if (onDone) onDone();
+            if (typeof syncStudentScoresFromSheet === 'function') syncStudentScoresFromSheet();
             return;
           }
           fetchFromBackend();
         });
 
       }
+
+      let _lastStudentSheetSyncAt = 0;
+      let _isStudentSheetSyncing = false;
+
+      function _persistLocalStudentScoreCache() {
+        const prevFull = (typeof _lsReadCache === 'function') ? _lsReadCache('full_data') : null;
+        _lsWriteCache('full_data', {
+          students: localDB.students || {},
+          books: localDB.books || {},
+          rewards: localDB.rewards || [],
+          redeemedThisMonthByStudent: localDB.redeemedThisMonthByStudent || {},
+          schoolSettings: (prevFull && prevFull.schoolSettings) || (typeof schoolConfig !== 'undefined' ? schoolConfig : null)
+        });
+      }
+
+      function _syncStudentCacheEntry(sid, st) {
+        if (!sid || !st) return;
+        if (!localDB.students) localDB.students = {};
+        const prev = localDB.students[sid] || {};
+        const cleanSt = {
+          name: st.name !== undefined ? st.name : (prev.name || ''),
+          grade: (st.grade !== undefined && st.grade !== '') ? st.grade : (prev.grade || ''),
+          score: (st.score !== undefined && st.score !== null) ? (Number(st.score) || 0) : (Number(prev.score) || 0)
+        };
+        localDB.students[sid] = cleanSt;
+        if (typeof dataCache !== 'undefined' && dataCache.student) {
+          dataCache.student[sid] = cleanSt;
+        }
+        _persistLocalStudentScoreCache();
+      }
+
+      function _refreshVisibleStudentScoreUi() {
+        const sidEl = document.getElementById('sid');
+        if (sidEl && sidEl.value.trim().length === 4) {
+          const sid = sidEl.value.trim();
+          const st = (localDB.students && localDB.students[sid]) || (typeof dataCache !== 'undefined' && dataCache.student && dataCache.student[sid]);
+          if (st && typeof displayStudentInfo === 'function') {
+            displayStudentInfo(st);
+          }
+        }
+        const rSidEl = document.getElementById('r-sid');
+        if (rSidEl && rSidEl.value.trim().length === 4) {
+          const rSid = rSidEl.value.trim();
+          const rSt = (localDB.students && localDB.students[rSid]) || (typeof dataCache !== 'undefined' && dataCache.student && dataCache.student[rSid]);
+          if (rSt) {
+            const rsNameEl = document.getElementById('rs-name');
+            const rsScoreEl = document.getElementById('rs-score');
+            if (rsNameEl) rsNameEl.innerText = rSt.name || ('รหัส ' + rSid);
+            if (rsScoreEl) rsScoreEl.innerText = (Number(rSt.score) || 0) + ' แต้ม';
+            if (localDB.rewards && localDB.rewards.length > 0 && typeof renderRewardsList === 'function') {
+              const redeemed = (localDB.redeemedThisMonthByStudent && localDB.redeemedThisMonthByStudent[rSid]) || [];
+              renderRewardsList(rSid, Number(rSt.score) || 0, localDB.rewards, redeemed);
+            }
+          }
+        }
+      }
+
+      function syncStudentScoresFromSheet(force) {
+        const now = Date.now();
+        if (_isStudentSheetSyncing) return;
+        if (!force && (now - _lastStudentSheetSyncAt) < 3000) return;
+        if (!force && _fsLastMutationAt > 0 && (now - _fsLastMutationAt) < 4000) return;
+        if (typeof google === 'undefined' || !google.script || !google.script.run) return;
+        _isStudentSheetSyncing = true;
+        google.script.run
+          .withFailureHandler(function() {
+            _isStudentSheetSyncing = false;
+          })
+          .withSuccessHandler(function(res) {
+            _isStudentSheetSyncing = false;
+            if (res && res.status === 'success' && res.students) {
+              _lastStudentSheetSyncAt = Date.now();
+              localDB.students = res.students;
+              if (typeof dataCache !== 'undefined') dataCache.student = {};
+              _persistLocalStudentScoreCache();
+              _refreshVisibleStudentScoreUi();
+            }
+          })
+          .getStudentScoresFromSheet(false);
+      }
+
+      document.addEventListener('visibilitychange', function() {
+        if (!document.hidden && typeof localDB !== 'undefined' && localDB && localDB.loaded) {
+          syncStudentScoresFromSheet(false);
+        }
+      });
 
       // ✅ ระบบป้องกันป๊อปอัพแสดงซ้อนกัน (Single Active Popup Guard)
       let _dialogSuspendedIds = [];
@@ -4397,6 +4487,7 @@
                   syncLibraryData();
 
                }
+               if (typeof syncStudentScoresFromSheet === 'function') syncStudentScoresFromSheet(true);
 
                const roleTitle = currentUserRole === 'admin' ? 'ครูบรรณารักษ์' : 'ยุวบรรณารักษ์';
                suppressNextSidFocus = true;
@@ -4449,6 +4540,10 @@
 
          document.getElementById(id).classList.add('active'); btn.classList.add('active'); 
 
+         if ((id === 'tab1' || id === 'tab3') && typeof syncStudentScoresFromSheet === 'function') {
+            syncStudentScoresFromSheet(false);
+         }
+
       }
 
       
@@ -4486,39 +4581,27 @@
 
             if (sid.length === 4) { 
 
-               // ⚡ ตรวจสอบจากหน่วยความจำเครื่องทันที (0.001 วินาที)
-
-               if (localDB.students && localDB.students[sid]) {
-
-                  displayStudentInfo(localDB.students[sid]);
-
-                  return;
-
-               }
-
-               if (dataCache.student[sid]) {
-
-                  displayStudentInfo(dataCache.student[sid]);
-
-                  return;
-
+               // ⚡ แสดงข้อมูลในเครื่องทันที (0.001 วินาที) แล้วอัปเดตคะแนนล่าสุดจาก Google Sheets เบื้องหลังเสมอ
+               const cachedStudent = (localDB.students && localDB.students[sid]) || dataCache.student[sid];
+               if (cachedStudent) {
+                  displayStudentInfo(cachedStudent);
                }
 
                searchTimeout = setTimeout(() => {
-                  showLoadingPopup();
-                  google.script.run.withFailureHandler(() => { hideLoadingPopup(); }).withSuccessHandler(data => { hideLoadingPopup(); 
+                  if (!cachedStudent) showLoadingPopup();
+                  google.script.run.withFailureHandler(() => {
+                     if (!cachedStudent) hideLoadingPopup();
+                  }).withSuccessHandler(data => {
+                     if (!cachedStudent) hideLoadingPopup();
+                     if (document.getElementById('sid').value.trim() !== sid) return;
 
                      if (data && data.student) { 
 
-                        dataCache.student[sid] = data.student;
-
-                        if (!localDB.students) localDB.students = {};
-
-                        localDB.students[sid] = data.student;
+                        _syncStudentCacheEntry(sid, data.student);
 
                         displayStudentInfo(data.student);
 
-                     } else {
+                     } else if (!cachedStudent) {
 
                         document.getElementById('s-name').innerText = "❌ ไม่พบรหัสนักเรียน";
 
@@ -4530,7 +4613,7 @@
 
                   }).getNames(sid, "");
 
-               }, 100);
+               }, cachedStudent ? 120 : 100);
 
             } else {
 
@@ -5562,6 +5645,7 @@
           }
 
           google.script.run.withFailureHandler(() => { hideLoadingPopup(); }).withSuccessHandler(data => { hideLoadingPopup();
+            if (document.getElementById('r-sid').value.trim() !== sid) return;
 
             if (!data || data.error) {
 
@@ -5596,9 +5680,11 @@
 
             }
 
-            if (!localDB.students) localDB.students = {};
-
-            localDB.students[sid] = { name: data.name, score: data.score || 0 };
+            _syncStudentCacheEntry(sid, {
+              name: data.name,
+              grade: data.grade || '',
+              score: Number(data.score) || 0
+            });
 
           }).getStudentScoreAndRewards(sid);
 
